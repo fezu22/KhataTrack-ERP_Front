@@ -42,17 +42,15 @@ function KhataEntryModal({ party, type, entry, onSubmit, onClose }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-              Amount (PKR) *
+              Parchi / Bill No.
             </label>
             <input
-              required
               autoFocus
-              type="number"
-              min="1"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="e.g., 50000"
-              className="w-full px-3 py-2 text-xs font-bold border border-[#E2E8F0] rounded-lg"
+              type="text"
+              value={parchiNo}
+              onChange={(e) => setParchiNo(e.target.value)}
+              placeholder="e.g., PRC-112"
+              className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
           </div>
           <div>
@@ -69,14 +67,16 @@ function KhataEntryModal({ party, type, entry, onSubmit, onClose }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-              Parchi / Bill No.
+              Amount (PKR) *
             </label>
             <input
-              type="text"
-              value={parchiNo}
-              onChange={(e) => setParchiNo(e.target.value)}
-              placeholder="e.g., PRC-112"
-              className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
+              required
+              type="number"
+              min="1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="e.g., 50000"
+              className="w-full px-3 py-2 text-xs font-bold border border-[#E2E8F0] rounded-lg"
             />
           </div>
           {isPlus && (
