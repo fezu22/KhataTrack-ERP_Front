@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { Package, Truck, Calendar, Hash, FileText, Trash2, Plus, ChevronLeft, ChevronRight, PackageCheck } from 'lucide-react';
 import { formatPKR } from '../../utils/index.js';
 import { confirmDelete, confirmAction } from '../../utils/alerts.js';
@@ -29,6 +29,22 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
   );
   const [activeIdx, setActiveIdx] = useState(0);
   const [receive, setReceive]     = useState({ qty: '', damaged: '', bilty: '', note: '' });
+
+  // When the live order updates (e.g. after inline "Record Receiving" fires),
+  // refresh received/damaged on each row so the counters below match reality.
+  // We keep the user's in-progress edits to qty / price / note intact.
+  useEffect(() => {
+    setRows((prev) => prev.map((r) => {
+      const live = (order?.items || []).find((it) => it.id === r.id);
+      if (!live) return r;
+      return {
+        ...r,
+        productId:   live.productId   ?? r.productId,
+        receivedQty: live.receivedQty ?? r.receivedQty,
+        damagedQty:  live.damagedQty  ?? r.damagedQty
+      };
+    }));
+  }, [order]);
 
   const currentTotal = useMemo(
     () => (order?.items || []).reduce((s, it) => s + (Number(it.orderedQty) || 0) * (Number(it.unitPrice) || 0), 0),
@@ -74,21 +90,28 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
   const save = async () => {
     const items = rows
       .filter((r) => (r.productName || '').trim() && Number(r._orderedQty) > 0)
-      .map((r) => ({
-        id: r.id,
-        productId: r.productId,
-        productName: r.productName.trim(),
-        articleNo: r.articleNo || '',
-        shade: r.shade || '',
-        lotNo: r.lotNo || '',
-        category: r.category || 'Textile',
-        unit: r.unit || 'Thaan',
-        unitPrice: Number(r._unitPrice) || 0,
-        orderedQty: Number(r._orderedQty) || 0,
-        receivedQty: Number(r.receivedQty) || 0,
-        damagedQty: Number(r.damagedQty) || 0,
-        note: (r._note || '').trim()
-      }));
+      .map((r) => {
+        // receivedQty / damagedQty / productId can have changed via the
+        // inline "Record Receiving" AFTER this modal opened. The modal's
+        // local `rows` snapshot is stale for those fields — read them from
+        // the live order so Save doesn't silently zero out received stock.
+        const live = (order.items || []).find((it) => it.id === r.id);
+        return {
+          id: r.id,
+          productId: live?.productId ?? r.productId,
+          productName: r.productName.trim(),
+          articleNo: r.articleNo || '',
+          shade: r.shade || '',
+          lotNo: r.lotNo || '',
+          category: r.category || 'Textile',
+          unit: r.unit || 'Thaan',
+          unitPrice: Number(r._unitPrice) || 0,
+          orderedQty: Number(r._orderedQty) || 0,
+          receivedQty: Number(live?.receivedQty ?? r.receivedQty) || 0,
+          damagedQty:  Number(live?.damagedQty  ?? r.damagedQty)  || 0,
+          note: (r._note || '').trim()
+        };
+      });
     if (items.length === 0) return;
     if (draftTotal !== currentTotal) {
       const ok = await confirmAction(
