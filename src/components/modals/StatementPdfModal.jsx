@@ -177,7 +177,7 @@ function StatementPdfModal({ party, ledgerEntries, whatsappSettings, onShowToast
                         <td className="px-2 py-1.5 text-slate-500 whitespace-nowrap">{row.date}</td>
                         <td className="px-2 py-1.5 text-slate-800 truncate max-w-[160px]">
                           {row.parchiNo ? `[${row.parchiNo}] ` : ''}
-                          {row.note || row.category}
+                          {(row.note || row.category || '').split('\n')[0]}
                         </td>
                         <td
                           className={`px-2 py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${
