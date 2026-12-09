@@ -1,0 +1,27 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.jsx';
+import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
+import LoginView from './auth/LoginView.jsx';
+import './style.css';
+
+function Gate() {
+  const { status } = useAuth();
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
+        Loading…
+      </div>
+    );
+  }
+  if (status === 'authed') return <App />;
+  return <LoginView />;
+}
+
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <AuthProvider>
+      <Gate />
+    </AuthProvider>
+  </React.StrictMode>
+);
