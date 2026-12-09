@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, RotateCcw, FileText, Printer, MapPin, Phone, Edit2, Bell, History, Eye, HandCoins, Search, X } from 'lucide-react';
+import { Plus, Minus, RotateCcw, FileText, Printer, MapPin, Phone, Edit2, Bell, History, Eye, HandCoins, Search, X, Trash2 } from 'lucide-react';
 import { formatPKR, formatPartyLocation } from '../utils/index.js';
+import { confirmDelete } from '../utils/alerts.js';
 // ============================================================================
 function KhataView({
   partyType,
@@ -22,7 +23,9 @@ function KhataView({
   onOpenReturnStock,
   onOpenChequeSeries,
   onOpenReceiveAll,
-  onOpenOrder
+  onOpenOrder,
+  onEditEntry,
+  onDeleteEntry
 }) {
   const isCustomer = partyType === 'customer';
   const [cityFilter, setCityFilter] = useState('All Cities');
@@ -430,12 +433,13 @@ function KhataView({
                       <th className="px-3 py-2">Note / Category</th>
                       <th className="px-3 py-2 text-right">Amount (+/-)</th>
                       <th className="px-3 py-2 text-right">Running Balance</th>
+                      <th className="px-2 py-2 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
                     {selectedLedger.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                        <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                           No Khata entries recorded yet.
                         </td>
                       </tr>
@@ -504,6 +508,36 @@ function KhataView({
                           </td>
                           <td className="px-3 py-2 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                             {formatPKR(entry.runningBalance)}
+                          </td>
+                          <td className="px-2 py-2 text-right whitespace-nowrap">
+                            {!(entry.sourceOrderId || entry.sourceChequeSeriesId) && (
+                              <div className="inline-flex gap-1">
+                                {onEditEntry && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onEditEntry(selectedParty, entry)}
+                                    title="Edit entry"
+                                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                                  >
+                                    <Edit2 className="h-3 w-3" /> Edit
+                                  </button>
+                                )}
+                                {onDeleteEntry && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (await confirmDelete(`${entry.parchiNo || entry.note || 'Entry'} (${formatPKR(entry.amount)})`)) {
+                                        onDeleteEntry(entry.id);
+                                      }
+                                    }}
+                                    title="Delete entry"
+                                    className="inline-flex items-center gap-1 rounded-md border border-red-100 bg-white px-2 py-1 text-[10px] font-semibold text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-3 w-3" /> Delete
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       ))

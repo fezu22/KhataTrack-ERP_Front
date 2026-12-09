@@ -3,30 +3,36 @@ import { formatPKR, getTodayDate } from '../../utils/index.js';
 import ModalShell from '../ModalShell.jsx';
 
 // ============================================================================
-function KhataEntryModal({ party, type, onSubmit, onClose }) {
-  const isPlus = type === 'plus';
+function KhataEntryModal({ party, type, entry, onSubmit, onClose }) {
+  const isEdit     = !!entry;
+  const isPlus     = (entry?.type || type) === 'plus';
   const isCustomer = party.type === 'customer';
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(getTodayDate());
-  const [parchiNo, setParchiNo] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [note, setNote] = useState('');
+  const [amount,   setAmount]   = useState(isEdit ? String(entry.amount || '') : '');
+  const [date,     setDate]     = useState(isEdit ? (entry.date || getTodayDate()) : getTodayDate());
+  const [parchiNo, setParchiNo] = useState(isEdit ? (entry.parchiNo || '') : '');
+  const [dueDate,  setDueDate]  = useState(isEdit ? (entry.dueDate  || '') : '');
+  const [note,     setNote]     = useState(isEdit ? (entry.note     || '') : '');
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!Number(amount) || Number(amount) <= 0) return;
-    onSubmit({ partyId: party.id, type, amount: Number(amount), date, parchiNo, dueDate, note });
+    onSubmit({
+      ...(isEdit ? { entryId: entry.id } : {}),
+      partyId: party.id,
+      type: entry?.type || type,
+      amount: Number(amount), date, parchiNo, dueDate, note
+    });
   };
 
   return (
     <ModalShell
-      title={`${isPlus ? '+' : '-'} ${
+      title={`${isEdit ? 'Edit' : (isPlus ? '+' : '-')} ${
         isCustomer
           ? isPlus
-            ? 'Add Udhar / Bill'
+            ? 'Udhar / Bill'
             : 'Payment Received'
           : isPlus
-          ? 'Add Purchase Bill'
+          ? 'Purchase Bill'
           : 'Payment Paid'
       }`}
       subtitle={`${party.name} • Current Balance: ${formatPKR(party.balance)}`}

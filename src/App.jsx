@@ -99,6 +99,28 @@ export default function App() {
         });
         return { ...prev, ledgerEntries: nextLedger };
       });
+
+      // Data repair: earlier OrderReviewModal "Save" was zeroing items[0]
+      // receivedQty/damagedQty while receivingLogs kept growing. Rebuild
+      // received/damaged for SINGLE-item orders from their receivingLogs so
+      // the dashboard counters catch up to reality.
+      setData((prev) => {
+        const nextOrders = (prev.orders || []).map((o) => {
+          const logs = o.receivingLogs || [];
+          if (!logs.length || !o.items || o.items.length !== 1) return o;
+          const sumQty = logs.reduce((s, l) => s + (Number(l.qty)     || 0), 0);
+          const sumDmg = logs.reduce((s, l) => s + (Number(l.damaged) || 0), 0);
+          const curQty = Number(o.items[0].receivedQty) || 0;
+          const curDmg = Number(o.items[0].damagedQty)  || 0;
+          if (sumQty === curQty && sumDmg === curDmg) return o;
+          const fixedItem = { ...o.items[0], receivedQty: sumQty, damagedQty: sumDmg };
+          const allDone   = sumQty + sumDmg >= (Number(fixedItem.orderedQty) || 0);
+          const anyDone   = sumQty + sumDmg > 0;
+          const nextStatus = allDone ? 'Completed' : (anyDone ? 'Partially Received' : o.status);
+          return { ...o, items: [fixedItem], status: nextStatus };
+        });
+        return { ...prev, orders: nextOrders };
+      });
     })();
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,7 +189,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [partyFormModal, setPartyFormModal] = useState({ open: false, type: 'customer', editingParty: null });
   const [cityPrintModal, setCityPrintModal] = useState({ open: false, type: 'customer', initialCity: 'All Cities' });
-  const [khataEntryModal, setKhataEntryModal] = useState({ open: false, party: null, type: 'plus' });
+  const [khataEntryModal, setKhataEntryModal] = useState({ open: false, party: null, type: 'plus', entry: null });
   const [fullStatementModal, setFullStatementModal] = useState({ open: false, party: null });
   const [statementPdfModal, setStatementPdfModal] = useState({ open: false, party: null });
   const [createOrderModal, setCreateOrderModal] = useState({ open: false, presetProductId: null });
@@ -281,13 +303,45 @@ export default function App() {
     setPartyFormModal({ open: false, type: 'customer', editingParty: null });
   };
 
-  const handleAddKhataEntry = ({ partyId, type, amount, date, parchiNo, dueDate, note, category }) => {
+  const handleAddKhataEntry = ({ entryId, partyId, type, amount, date, parchiNo, dueDate, note, category }) => {
     const numAmount = Number(amount) || 0;
     if (numAmount <= 0) return;
     const party = parties.find((p) => p.id === partyId);
     if (!party) return;
 
-    const delta = type === 'plus' ? numAmount : -numAmount;
+    const isEdit = !!entryId;
+    const newDelta = type === 'plus' ? numAmount : -numAmount;
+
+    if (isEdit) {
+      // Reverse old delta, apply new delta, then patch the entry in place.
+      setData((prev) => {
+        const old = prev.ledgerEntries.find((e) => e.id === entryId);
+        if (!old) return prev;
+        const oldDelta = (old.type === 'plus' ? 1 : -1) * (Number(old.amount) || 0);
+        const balanceShift = newDelta - oldDelta;
+        return {
+          ...prev,
+          parties: balanceShift !== 0
+            ? prev.parties.map((p) => p.id === partyId
+                ? { ...p, balance: (Number(p.balance) || 0) + balanceShift }
+                : p)
+            : prev.parties,
+          ledgerEntries: prev.ledgerEntries.map((e) => e.id === entryId
+            ? { ...e,
+                type,
+                amount: numAmount,
+                parchiNo: (parchiNo || '').trim(),
+                dueDate: dueDate || '',
+                note: (note || '').trim() || e.note,
+                date: date || e.date }
+            : e)
+        };
+      });
+      setKhataEntryModal({ open: false, party: null, type: 'plus', entry: null });
+      showToast(`Entry updated for ${party.name}`);
+      return;
+    }
+
     const entry = {
       id: uid('le'),
       partyId,
@@ -312,7 +366,7 @@ export default function App() {
     setData((prev) => ({
       ...prev,
       parties: prev.parties.map((p) =>
-        p.id === partyId ? { ...p, balance: (Number(p.balance) || 0) + delta } : p
+        p.id === partyId ? { ...p, balance: (Number(p.balance) || 0) + newDelta } : p
       ),
       ledgerEntries: [...prev.ledgerEntries, entry],
       activities: [
@@ -320,15 +374,38 @@ export default function App() {
           id: uid('act'),
           type: 'khata',
           title: `${type === 'plus' ? '+' : '-'} ${formatPKR(numAmount)} (${party.name})`,
-          amount: delta,
+          amount: newDelta,
           date: entry.date
         },
         ...prev.activities
       ].slice(0, 40)
     }));
 
-    setKhataEntryModal({ open: false, party: null, type: 'plus' });
+    setKhataEntryModal({ open: false, party: null, type: 'plus', entry: null });
     showToast(`Khata updated for ${party.name}`);
+  };
+
+  const handleDeleteLedgerEntry = (entryId) => {
+    setData((prev) => {
+      const old = prev.ledgerEntries.find((e) => e.id === entryId);
+      if (!old) return prev;
+      // Block deletion of system-linked ledger rows — their source (order or
+      // cheque series) owns the balance. The user should remove the order /
+      // series itself to reverse these.
+      if (old.sourceOrderId || old.sourceChequeSeriesId) {
+        showToast('Yeh entry Order ya Cheque Series se linked hai — wahan se delete karein', 'error');
+        return prev;
+      }
+      const delta = -((old.type === 'plus' ? 1 : -1) * (Number(old.amount) || 0));
+      return {
+        ...prev,
+        ledgerEntries: prev.ledgerEntries.filter((e) => e.id !== entryId),
+        parties: prev.parties.map((p) => p.id === old.partyId
+          ? { ...p, balance: (Number(p.balance) || 0) + delta }
+          : p)
+      };
+    });
+    showToast('Entry deleted — balance updated');
   };
 
   const handleTogglePlanReminder = async (party, nextConsent, nextEnabled) => {
@@ -1133,7 +1210,9 @@ export default function App() {
               onOpenCityPrint={(type, initialCity = 'All Cities') =>
                 setCityPrintModal({ open: true, type, initialCity })
               }
-              onOpenEntry={(party, type) => setKhataEntryModal({ open: true, party, type })}
+              onOpenEntry={(party, type) => setKhataEntryModal({ open: true, party, type, entry: null })}
+              onEditEntry={(party, entry) => setKhataEntryModal({ open: true, party, type: entry.type, entry })}
+              onDeleteEntry={handleDeleteLedgerEntry}
               onOpenFullStatement={(party) => setFullStatementModal({ open: true, party })}
               onOpenPdfPreview={(party) => setStatementPdfModal({ open: true, party })}
               onTogglePlanReminder={handleTogglePlanReminder}
@@ -1229,8 +1308,9 @@ export default function App() {
         <KhataEntryModal
           party={khataEntryModal.party}
           type={khataEntryModal.type}
+          entry={khataEntryModal.entry}
           onSubmit={handleAddKhataEntry}
-          onClose={() => setKhataEntryModal({ open: false, party: null, type: 'plus' })}
+          onClose={() => setKhataEntryModal({ open: false, party: null, type: 'plus', entry: null })}
         />
       )}
 
