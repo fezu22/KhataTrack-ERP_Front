@@ -260,7 +260,7 @@ function FullStatementModal({
                         )}
                       </td>
                       <td className="px-3 py-2 text-slate-800">
-                        <div className="whitespace-pre-line">{row.note}</div>
+                        <div>{(row.note || '').split('\n')[0]}</div>
                         <span className="text-[10px] text-slate-400">{row.category}</span>
                       </td>
                       <td className="px-3 py-2 text-right font-bold text-[#10B981] tabular-nums whitespace-nowrap">
