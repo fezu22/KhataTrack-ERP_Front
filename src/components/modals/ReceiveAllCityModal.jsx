@@ -85,7 +85,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
           <td style="padding:6px 8px;border-bottom:1px solid #eee">${i + 1}</td>
           <td style="padding:6px 8px;border-bottom:1px solid #eee">${escape(p.partyName)}</td>
           <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right">Rs. ${Number(p.amount).toLocaleString('en-PK')}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #eee">__________________</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:700;color:#047857">Rs. ${Number(p.amount).toLocaleString('en-PK')}</td>
         </tr>`
       )
       .join('');
