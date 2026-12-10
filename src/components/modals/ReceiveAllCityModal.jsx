@@ -58,6 +58,8 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       .map((c) => ({
         partyId: c.id,
         partyName: c.name,
+        phone: c.phone || '',
+        address: c.address || '',
         amount: Number(rows[c.id].amount) || 0,
         date,
         note
@@ -82,10 +84,14 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       .map(
         (p, i) => `
         <tr>
-          <td style="padding:6px 8px;border-bottom:1px solid #eee">${i + 1}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #eee">${escape(p.partyName)}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right">Rs. ${Number(p.amount).toLocaleString('en-PK')}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:700;color:#047857">Rs. ${Number(p.amount).toLocaleString('en-PK')}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top">${i + 1}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top">
+            <div style="font-weight:600">${escape(p.partyName)}</div>
+            <div style="font-size:10px;color:#64748b">${escape(p.phone || '—')}</div>
+            <div style="font-size:10px;color:#64748b">${escape(p.address || '')}</div>
+          </td>
+          <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;vertical-align:top">Rs. ${Number(p.amount).toLocaleString('en-PK')}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top">&nbsp;</td>
         </tr>`
       )
       .join('');
@@ -101,7 +107,12 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       <h1>${escape(shopName || 'Iftikhar Textile')}</h1>
       <div class="meta">City: <b>${escape(city)}</b> &middot; Date: ${escape(date)} &middot; ${payload.length} customers</div>
       <table>
-        <thead><tr><th>#</th><th>Customer</th><th style="text-align:right">Amount</th><th>Signature</th></tr></thead>
+        <thead><tr>
+          <th>#</th>
+          <th>Customer / Contact / Address</th>
+          <th style="text-align:right">Amount</th>
+          <th style="width:130px">Received</th>
+        </tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
       <div class="total">Total: Rs. ${total.toLocaleString('en-PK')}</div>
