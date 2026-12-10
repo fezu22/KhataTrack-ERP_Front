@@ -447,9 +447,9 @@ const printCityDirectoryHtml = ({
           <tr>
             <td style="text-align:center;color:#64748b;">${idx + 1}</td>
             <td><strong>${escapeHtml(p.name)}</strong></td>
-            <td>${escapeHtml(p.phone || '—')}</td>
             <td>${escapeHtml(p.address || '—')}</td>
             <td style="text-align:right;font-weight:700;color:${Number(p.balance) > 0 ? (isCustomer ? '#047857' : '#b91c1c') : '#334155'};">${escapeHtml(formatPKR(p.balance))}</td>
+            <td style="width:120px;">&nbsp;</td>
           </tr>`
         )
         .join('');
@@ -464,10 +464,10 @@ const printCityDirectoryHtml = ({
             <thead>
               <tr>
                 <th style="width:36px;text-align:center;">#</th>
-                <th style="width:26%;">Party Name</th>
-                <th style="width:18%;">Phone / WhatsApp</th>
+                <th style="width:30%;">Party Name</th>
                 <th>Market / Street Address</th>
                 <th style="width:18%;text-align:right;">${balanceHeader}</th>
+                <th style="width:120px;">Amount Paid</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
