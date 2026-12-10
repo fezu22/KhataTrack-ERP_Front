@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { formatPKR } from '../../utils/index.js';
 import ModalShell from '../ModalShell.jsx';
 
@@ -12,14 +12,59 @@ function ReturnStockModal({
   onClose
 }) {
   const [supplierId, setSupplierId] = useState(presetSupplierId || suppliers[0]?.id || '');
-  const [productId, setProductId] = useState(presetProductId || products[0]?.id || '');
+  const [productId, setProductId] = useState(presetProductId || '');
+  const [productSearch, setProductSearch] = useState(() => {
+    if (presetProductId) {
+      const p = products.find((x) => x.id === presetProductId);
+      return p ? p.name : '';
+    }
+    return '';
+  });
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('Shade Mismatch');
+  const [deductionRaw, setDeductionRaw] = useState('');   // string, controlled
+  const searchRef = useRef(null);
 
   const selectedProduct = products.find((p) => p.id === productId);
+
+  // Auto-compute deduction when qty or product changes — but only if user hasn't typed a custom value
   const autoDeduction = (Number(qty) || 0) * (Number(selectedProduct?.purchasePrice) || 0);
-  const [customDeduction, setCustomDeduction] = useState('');
-  const finalDeduction = customDeduction !== '' ? Number(customDeduction) : autoDeduction;
+  const [userEditedDeduction, setUserEditedDeduction] = useState(false);
+
+  useEffect(() => {
+    if (!userEditedDeduction) {
+      setDeductionRaw(String(autoDeduction));
+    }
+  }, [autoDeduction, userEditedDeduction]);
+
+  // Product suggestions filtered by search text
+  const suggestions = productSearch.trim()
+    ? products.filter((p) =>
+        p.name.toLowerCase().includes(productSearch.toLowerCase())
+      )
+    : products;
+
+  const selectProduct = (p) => {
+    setProductId(p.id);
+    setProductSearch(p.name);
+    setShowSuggestions(false);
+    setUserEditedDeduction(false); // recalculate
+    setDeductionRaw('');
+  };
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handler = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const finalDeduction = Number(deductionRaw) || 0;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -57,25 +102,38 @@ function ReturnStockModal({
           </select>
         </div>
 
-        <div>
+        {/* Product search with autocomplete */}
+        <div ref={searchRef} className="relative">
           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
             Textile Product *
           </label>
-          <select
+          <input
+            type="text"
             required
-            value={productId}
+            value={productSearch}
             onChange={(e) => {
-              setProductId(e.target.value);
-              setCustomDeduction('');
+              setProductSearch(e.target.value);
+              setProductId('');
+              setShowSuggestions(true);
             }}
+            onFocus={() => setShowSuggestions(true)}
+            placeholder="Type to search product..."
             className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg bg-white"
-          >
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} (Stock: {p.stock} {p.unit})
-              </option>
-            ))}
-          </select>
+          />
+          {showSuggestions && suggestions.length > 0 && (
+            <ul className="absolute z-50 w-full mt-1 max-h-48 overflow-y-auto bg-white border border-[#E2E8F0] rounded-lg shadow-lg text-xs">
+              {suggestions.map((p) => (
+                <li
+                  key={p.id}
+                  onMouseDown={() => selectProduct(p)}
+                  className="px-3 py-2 cursor-pointer hover:bg-teal-50 flex justify-between items-center"
+                >
+                  <span className="font-semibold text-slate-800">{p.name}</span>
+                  <span className="text-slate-400 ml-2">Stock: {p.stock} {p.unit}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -91,7 +149,7 @@ function ReturnStockModal({
               value={qty}
               onChange={(e) => {
                 setQty(e.target.value);
-                setCustomDeduction('');
+                setUserEditedDeduction(false); // recalculate
               }}
               className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
@@ -103,8 +161,12 @@ function ReturnStockModal({
             <input
               type="number"
               min="0"
-              value={customDeduction !== '' ? customDeduction : autoDeduction}
-              onChange={(e) => setCustomDeduction(e.target.value)}
+              value={deductionRaw}
+              onChange={(e) => {
+                setDeductionRaw(e.target.value);
+                setUserEditedDeduction(true);
+              }}
+              onFocus={(e) => e.target.select()}
               className="w-full px-3 py-2 text-xs font-bold border border-[#E2E8F0] rounded-lg"
             />
           </div>
