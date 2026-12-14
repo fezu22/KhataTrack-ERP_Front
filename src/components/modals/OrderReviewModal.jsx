@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Package, Truck, Calendar, Hash, FileText, Trash2, Plus, ChevronLeft, ChevronRight, PackageCheck } from 'lucide-react';
-import { formatPKR } from '../../utils/index.js';
+import { formatPKR, getTodayDate } from '../../utils/index.js';
 import { confirmDelete, confirmAction } from '../../utils/alerts.js';
 import ModalShell from '../ModalShell.jsx';
 
@@ -28,7 +28,7 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
     }))
   );
   const [activeIdx, setActiveIdx] = useState(0);
-  const [receive, setReceive]     = useState({ qty: '', damaged: '', bilty: '', note: '' });
+  const [receive, setReceive]     = useState({ qty: '', receiveDate: getTodayDate(), bilty: '', note: '' });
 
   // When the live order updates (e.g. after inline "Record Receiving" fires),
   // refresh received/damaged on each row so the counters below match reality.
@@ -141,19 +141,19 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
   const activeRemaining = Math.max(0, (Number(active?._orderedQty) || 0) - activeReceived);
 
   const recordReceiving = () => {
-    const qty = Number(receive.qty)     || 0;
-    const dmg = Number(receive.damaged) || 0;
-    if (qty <= 0 && dmg <= 0) return;
+    const qty = Number(receive.qty) || 0;
+    if (qty <= 0) return;
     if (!onReceive || !active) return;
     onReceive({
       orderId: order.id,
       itemId: active.id,
       receivingQty: qty,
-      damagedQty:   dmg,
+      damagedQty:   0,
+      receiveDate:  receive.receiveDate || getTodayDate(),
       biltyNo: receive.bilty.trim() || meta.biltyNo,
       note:    receive.note.trim()  || 'Stock received'
     });
-    setReceive({ qty: '', damaged: '', bilty: '', note: '' });
+    setReceive({ qty: '', receiveDate: getTodayDate(), bilty: '', note: '' });
   };
 
   return (
@@ -319,15 +319,17 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <Field label={`Receive Now (${active.unit})`}>
-                      <input type="number" min="0" value={receive.qty}
-                             onChange={(e) => setReceive({ ...receive, qty: e.target.value })}
+                      <input type="number" min="0" max={activeRemaining} value={receive.qty}
+                             onChange={(e) => {
+                               const v = Math.min(Number(e.target.value), activeRemaining);
+                               setReceive({ ...receive, qty: String(v < 0 ? 0 : v) });
+                             }}
                              placeholder={String(activeRemaining)}
                              className="w-full rounded-md border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-bold" />
                     </Field>
-                    <Field label="Damaged / Rejected">
-                      <input type="number" min="0" value={receive.damaged}
-                             onChange={(e) => setReceive({ ...receive, damaged: e.target.value })}
-                             placeholder="0"
+                    <Field label="Receive Date">
+                      <input type="date" value={receive.receiveDate}
+                             onChange={(e) => setReceive({ ...receive, receiveDate: e.target.value })}
                              className="w-full rounded-md border border-emerald-200 bg-white px-2.5 py-1.5 text-xs" />
                     </Field>
                     <Field label="Bilty (Optional)">
@@ -344,7 +346,7 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
                     </Field>
                   </div>
                   <button type="button" onClick={recordReceiving}
-                          disabled={!(Number(receive.qty) > 0 || Number(receive.damaged) > 0)}
+                          disabled={!(Number(receive.qty) > 0)}
                           className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed">
                     <PackageCheck className="h-3.5 w-3.5" />
                     Confirm Receiving (inventory mein add ho jayega)

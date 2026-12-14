@@ -541,7 +541,7 @@ export default function App() {
     showToast(`Order ${orderNum} created — ${items.length} item${items.length > 1 ? 's' : ''}`);
   };
 
-  const handleReceiveOrder = ({ orderId, itemId, receivingQty, damagedQty, biltyNo, note }) => {
+  const handleReceiveOrder = ({ orderId, itemId, receivingQty, damagedQty, receiveDate, biltyNo, note }) => {
     const rec = Number(receivingQty) || 0;
     const dmg = Number(damagedQty) || 0;
     if (rec <= 0 && dmg <= 0) return;
@@ -615,7 +615,7 @@ export default function App() {
           receivingLogs: [
             {
               id: uid('rl'),
-              date: getTodayDate(),
+              date: receiveDate || getTodayDate(),
               qty: rec,
               damaged: dmg,
               biltyNo: (biltyNo || '').trim() || o.biltyNo,
