@@ -29,7 +29,7 @@ export default function LoginView() {
             <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-extrabold">KT</div>
             <div>
               <h1 className="text-base font-bold text-white">Iftikhar Textile</h1>
-              <p className="text-[11px] font-semibold text-teal-100">KhataTrack ERP</p>
+              <p className="text-[11px] font-semibold text-teal-100">KhataTrack CRP</p>
             </div>
           </div>
         </div>

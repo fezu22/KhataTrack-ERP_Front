@@ -1094,7 +1094,7 @@ export default function App() {
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold text-[#0F172A] truncate">Iftikhar Textile</h1>
               <p className="text-[10px] font-semibold text-[#0F766E] uppercase tracking-wider">
-                Textile ERP
+                Textile CRP
               </p>
             </div>
           )}
