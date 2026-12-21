@@ -47,6 +47,36 @@ export default function App() {
   const { user, logout } = useAuth();
   const [cloudStatus, setCloudStatus] = useState('syncing');
 
+  // Auto-capitalize the first letter of every word in text inputs / textareas
+  // app-wide, so party names, cities, addresses, notes, etc. are stored in
+  // Title Case regardless of how the user types them. Email, password, number,
+  // tel, date and search fields are left alone; opt out on any field with
+  // data-no-capitalize="true".
+  useEffect(() => {
+    const titleCase = (s) =>
+      s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
+    const handler = (e) => {
+      const el = e.target;
+      if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+      if (el.tagName === 'INPUT') {
+        const t = (el.type || 'text').toLowerCase();
+        if (!['text', ''].includes(t)) return;
+      }
+      if (el.dataset && el.dataset.noCapitalize === 'true') return;
+      const { value, selectionStart, selectionEnd } = el;
+      if (!value) return;
+      const next = titleCase(value);
+      if (next === value) return;
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(el, next);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      try { el.setSelectionRange(selectionStart, selectionEnd); } catch { /* ignore */ }
+    };
+    document.addEventListener('input', handler, true);
+    return () => document.removeEventListener('input', handler, true);
+  }, []);
+
   // On mount (after login), the server is the single source of truth.
   // If the server has data, replace local state with it. If it has nothing
   // (fresh account), start from an empty workspace — never show stale

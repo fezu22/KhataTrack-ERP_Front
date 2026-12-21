@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { formatPKR } from '../utils/index.js';
 // ============================================================================
 function DashboardView({
@@ -11,6 +12,9 @@ function DashboardView({
   onOpenReceive,
   onOpenOrderDetail
 }) {
+  const [showReceivable, setShowReceivable] = useState(false);
+  const [showPayable, setShowPayable] = useState(false);
+  const stopAnd = (fn) => (e) => { e.stopPropagation(); e.preventDefault(); fn(); };
   return (
     <div className="space-y-4">
       {/* Business summary */}
@@ -19,11 +23,24 @@ function DashboardView({
           onClick={() => onNavigate('customers')}
           className="text-left bg-white p-3.5 rounded-xl border border-[#E2E8F0] hover:border-emerald-300 transition-colors"
         >
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            Total Receivable
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+              Total Receivable
+            </p>
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={stopAnd(() => setShowReceivable((v) => !v))}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') stopAnd(() => setShowReceivable((v) => !v))(e); }}
+              className="p-0.5 text-slate-400 hover:text-emerald-600 cursor-pointer"
+              title={showReceivable ? 'Hide amount' : 'Show amount'}
+              aria-label={showReceivable ? 'Hide amount' : 'Show amount'}
+            >
+              {showReceivable ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            </span>
+          </div>
           <p className="text-lg sm:text-xl font-extrabold text-[#10B981] tabular-nums mt-1">
-            {formatPKR(totalReceivable)}
+            {showReceivable ? formatPKR(totalReceivable) : '••••••••'}
           </p>
           <p className="text-[10px] text-slate-400 mt-0.5">Customers se lena hai</p>
         </button>
@@ -32,11 +49,24 @@ function DashboardView({
           onClick={() => onNavigate('suppliers')}
           className="text-left bg-white p-3.5 rounded-xl border border-[#E2E8F0] hover:border-red-300 transition-colors"
         >
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            Total Payable
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+              Total Payable
+            </p>
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={stopAnd(() => setShowPayable((v) => !v))}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') stopAnd(() => setShowPayable((v) => !v))(e); }}
+              className="p-0.5 text-slate-400 hover:text-red-600 cursor-pointer"
+              title={showPayable ? 'Hide amount' : 'Show amount'}
+              aria-label={showPayable ? 'Hide amount' : 'Show amount'}
+            >
+              {showPayable ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            </span>
+          </div>
           <p className="text-lg sm:text-xl font-extrabold text-[#EF4444] tabular-nums mt-1">
-            {formatPKR(totalPayable)}
+            {showPayable ? formatPKR(totalPayable) : '••••••••'}
           </p>
           <p className="text-[10px] text-slate-400 mt-0.5">Suppliers ko dena hai</p>
         </button>
