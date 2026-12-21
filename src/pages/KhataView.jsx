@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, RotateCcw, FileText, Printer, MapPin, Phone, Edit2, Bell, History, Eye, HandCoins, Search, X, Trash2 } from 'lucide-react';
+import { Plus, Minus, RotateCcw, FileText, Printer, MapPin, Phone, Edit2, Bell, History, Eye, EyeOff, HandCoins, Search, X, Trash2 } from 'lucide-react';
 import { formatPKR, formatPartyLocation } from '../utils/index.js';
 import { confirmDelete } from '../utils/alerts.js';
 // ============================================================================
@@ -28,6 +28,7 @@ function KhataView({
   onDeleteEntry
 }) {
   const isCustomer = partyType === 'customer';
+  const [showBalance, setShowBalance] = useState(false);
   const [cityFilter, setCityFilter] = useState('All Cities');
   const [localSearch, setLocalSearch] = useState('');
 
@@ -316,9 +317,20 @@ function KhataView({
                   </div>
 
                   <div className="text-right">
-                    <p className="text-[10px] font-semibold uppercase text-slate-400">
-                      {isCustomer ? 'Net Receivable (Lena)' : 'Net Payable (Dena)'}
-                    </p>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <p className="text-[10px] font-semibold uppercase text-slate-400">
+                        {isCustomer ? 'Net Receivable (Lena)' : 'Net Payable (Dena)'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowBalance((v) => !v)}
+                        className="p-0.5 text-slate-400 hover:text-[#0F766E]"
+                        title={showBalance ? 'Hide amount' : 'Show amount'}
+                        aria-label={showBalance ? 'Hide amount' : 'Show amount'}
+                      >
+                        {showBalance ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                     <p
                       className={`text-xl font-extrabold tabular-nums ${
                         Number(selectedParty.balance) > 0
@@ -328,7 +340,7 @@ function KhataView({
                           : 'text-slate-800'
                       }`}
                     >
-                      {formatPKR(selectedParty.balance)}
+                      {showBalance ? formatPKR(selectedParty.balance) : '••••••'}
                     </p>
                   </div>
                 </div>
@@ -380,47 +392,6 @@ function KhataView({
                   </div>
                 </div>
 
-                {/* Flow 2: Per-Customer Automated Installment Reminder Consent (Cloud API) */}
-                {isCustomer && (
-                  <div className="px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-2 text-slate-600">
-                      <Bell className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
-                      <span>
-                        <strong>Auto Cloud Reminder (8 AM PKT):</strong>{' '}
-                        {whatsappSettings.dailyRemindersEnabled ? 'Shop Enabled' : 'Shop Paused'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedParty.reminderConsent)}
-                          onChange={(e) =>
-                            onTogglePlanReminder(
-                              selectedParty,
-                              e.target.checked,
-                              e.target.checked ? Boolean(selectedParty.reminderEnabled) : false
-                            )
-                          }
-                          className="rounded text-[#0F766E]"
-                        />
-                        <span>Customer Consent</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-[#0F766E]">
-                        <input
-                          type="checkbox"
-                          disabled={!selectedParty.reminderConsent}
-                          checked={Boolean(selectedParty.reminderEnabled)}
-                          onChange={(e) =>
-                            onTogglePlanReminder(selectedParty, true, e.target.checked)
-                          }
-                          className="rounded text-[#0F766E] disabled:opacity-40"
-                        />
-                        <span>Reminder ON</span>
-                      </label>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Ledger History Table */}
