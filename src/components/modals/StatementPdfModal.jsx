@@ -45,58 +45,44 @@ function StatementPdfModal({ party, ledgerEntries, whatsappSettings, onShowToast
   };
 
   const handleSendWhatsAppPdf = async () => {
-    const savedNorm = normalizePhone(party.phone);
-    const inputNorm = normalizePhone(recipientPhone);
-    if (!inputNorm || (savedNorm && inputNorm !== savedNorm)) {
-      onShowToast(
-        'Recipient number must match the saved WhatsApp number on this account',
-        'error'
-      );
+    let inputNorm = normalizePhone(recipientPhone);
+    if (!inputNorm) {
+      onShowToast('WhatsApp number dalein', 'error');
       return;
     }
+    // wa.me needs the international form without a leading +. Pakistani numbers
+    // typed as "03xx-xxxxxxx" → "923xx…"; leave anything already in a country
+    // code alone.
+    if (inputNorm.startsWith('0')) inputNorm = '92' + inputNorm.slice(1);
 
     setSending(true);
     try {
       const pdfFile = buildPdfFile();
 
-      // 1. Prefer native browser PDF file share sheet if supported
-      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({
-          title: `${docNumber} - ${party.name}`,
-          files: [pdfFile]
-        });
-        onShowToast('A5 PDF Statement shared via device sheet');
-        onClose();
-        return;
-      }
+      // 1. Download the PDF so the user can attach it in WhatsApp
+      const url = URL.createObjectURL(pdfFile);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = pdfFile.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
 
-      // 2. Otherwise send PDF document to backend (/api/whatsapp/invoice-document)
-      if (whatsappSettings.apiBaseUrl) {
-        const formData = new FormData();
-        formData.append('document', pdfFile);
-        formData.append('partyId', party.id);
-        formData.append('recipientPhone', recipientPhone);
-        formData.append('docNumber', docNumber);
+      // 2. Build the pre-filled message
+      const shopLine = whatsappSettings.shopName ? `*${whatsappSettings.shopName}*\n` : '';
+      const message =
+        `${shopLine}Statement ${docNumber}\n` +
+        `Party: ${party.name}\n` +
+        `Closing Balance: ${formatPKR(party.balance)}\n\n` +
+        `PDF statement attached. Shukriya!`;
 
-        const res = await fetch(
-          `${whatsappSettings.apiBaseUrl.replace(/\/$/, '')}/api/whatsapp/invoice-document`,
-          { method: 'POST', body: formData }
-        );
-        if (!res.ok) throw new Error('Backend rejected invoice PDF send');
-        onShowToast('A5 PDF Statement sent via WhatsApp backend');
-        onClose();
-      } else {
-        const senderMode =
-          whatsappSettings.whatsappWebEnabled && whatsappSettings.qrConnected
-            ? 'Personal QR WhatsApp'
-            : 'Meta Cloud API';
-        onShowToast(`Demo Mode: A5 PDF queued for ${recipientPhone} via ${senderMode}`);
-        onClose();
-      }
+      // 3. Open WhatsApp (Desktop if installed, else Web) with the chat open
+      const waUrl = `https://wa.me/${inputNorm}?text=${encodeURIComponent(message)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+
+      onShowToast('PDF download ho gaya. WhatsApp me clip icon se attach karein.');
+      onClose();
     } catch (err) {
-      if (err?.name !== 'AbortError') {
-        onShowToast(err?.message || 'Could not send WhatsApp PDF', 'error');
-      }
+      onShowToast(err?.message || 'WhatsApp open nahi ho saka', 'error');
     } finally {
       setSending(false);
     }
@@ -113,15 +99,10 @@ function StatementPdfModal({ party, ledgerEntries, whatsappSettings, onShowToast
     onShowToast('A5 PDF downloaded');
   };
 
-  const activeSenderLabel =
-    whatsappSettings.whatsappWebEnabled && whatsappSettings.qrConnected
-      ? 'Personal QR WhatsApp (RemoteAuth)'
-      : 'Meta Cloud API';
-
   return (
     <ModalShell
-      title="A5 WhatsApp PDF Statement Preview"
-      subtitle={`Sender Route: ${activeSenderLabel} (No text-only wa.me fallback)`}
+      title="WhatsApp PDF Statement"
+      subtitle="PDF download hoga aur WhatsApp me chat khulegi — clip icon se PDF attach karein"
       maxWidth="max-w-lg"
       onClose={onClose}
     >
@@ -205,7 +186,7 @@ function StatementPdfModal({ party, ledgerEntries, whatsappSettings, onShowToast
 
         <div>
           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-            Verified Recipient WhatsApp Number (Must match saved number)
+            WhatsApp Number (03xx-xxxxxxx ya +92...)
           </label>
           <input
             type="text"
@@ -232,7 +213,7 @@ function StatementPdfModal({ party, ledgerEntries, whatsappSettings, onShowToast
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#10B981] hover:bg-emerald-600 rounded-lg disabled:opacity-50"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span>{sending ? 'Sending PDF...' : 'WhatsApp PDF Invoice'}</span>
+            <span>{sending ? 'Opening WhatsApp...' : 'Download & Open WhatsApp'}</span>
           </button>
         </div>
       </div>
