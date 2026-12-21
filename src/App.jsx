@@ -48,10 +48,9 @@ export default function App() {
   const [cloudStatus, setCloudStatus] = useState('syncing');
 
   // Auto-capitalize the first letter of every word in text inputs / textareas
-  // app-wide, so party names, cities, addresses, notes, etc. are stored in
-  // Title Case regardless of how the user types them. Email, password, number,
-  // tel, date and search fields are left alone; opt out on any field with
-  // data-no-capitalize="true".
+  // app-wide, triggered only when the user leaves the field (blur). Keeping the
+  // transform off the per-keystroke path avoids the placeholder flicker that
+  // re-dispatching input events used to cause on empty / cleared fields.
   useEffect(() => {
     const titleCase = (s) =>
       s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
@@ -63,7 +62,7 @@ export default function App() {
         if (!['text', ''].includes(t)) return;
       }
       if (el.dataset && el.dataset.noCapitalize === 'true') return;
-      const { value, selectionStart, selectionEnd } = el;
+      const value = el.value;
       if (!value) return;
       const next = titleCase(value);
       if (next === value) return;
@@ -71,10 +70,9 @@ export default function App() {
       const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
       setter.call(el, next);
       el.dispatchEvent(new Event('input', { bubbles: true }));
-      try { el.setSelectionRange(selectionStart, selectionEnd); } catch { /* ignore */ }
     };
-    document.addEventListener('input', handler, true);
-    return () => document.removeEventListener('input', handler, true);
+    document.addEventListener('blur', handler, true);
+    return () => document.removeEventListener('blur', handler, true);
   }, []);
 
   // On mount (after login), the server is the single source of truth.

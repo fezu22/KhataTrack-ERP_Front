@@ -3,3 +3,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 button, input, select, textarea { font: inherit; }
+/* Visually capitalize the first letter of every word in text inputs as the
+   user types. The value is also Title-Cased on blur (see App.jsx) so what is
+   stored matches what is shown. Opt out with data-no-capitalize="true". */
+input[type="text"]:not([data-no-capitalize="true"]),
+textarea:not([data-no-capitalize="true"]) { text-transform: capitalize; }
+
