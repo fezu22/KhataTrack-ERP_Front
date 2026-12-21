@@ -11,16 +11,19 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
   const [address, setAddress] = useState(editingParty?.address || '');
   const [openingBalance, setOpeningBalance] = useState('');
 
+  const titleCase = (s = '') =>
+    s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) return;
     onSubmit({
       id: editingParty?.id,
       type,
-      name,
-      phone,
-      city,
-      address,
+      name: titleCase(name.trim()),
+      phone: phone.trim(),
+      city: titleCase(city.trim()),
+      address: titleCase(address.trim()),
       openingBalance
     });
   };

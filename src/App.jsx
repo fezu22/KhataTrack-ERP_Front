@@ -47,33 +47,6 @@ export default function App() {
   const { user, logout } = useAuth();
   const [cloudStatus, setCloudStatus] = useState('syncing');
 
-  // Auto-capitalize the first letter of every word in text inputs / textareas
-  // app-wide, triggered only when the user leaves the field (blur). Keeping the
-  // transform off the per-keystroke path avoids the placeholder flicker that
-  // re-dispatching input events used to cause on empty / cleared fields.
-  useEffect(() => {
-    const titleCase = (s) =>
-      s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
-    const handler = (e) => {
-      const el = e.target;
-      if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
-      if (el.tagName === 'INPUT') {
-        const t = (el.type || 'text').toLowerCase();
-        if (!['text', ''].includes(t)) return;
-      }
-      if (el.dataset && el.dataset.noCapitalize === 'true') return;
-      const value = el.value;
-      if (!value) return;
-      const next = titleCase(value);
-      if (next === value) return;
-      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-      setter.call(el, next);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    document.addEventListener('blur', handler, true);
-    return () => document.removeEventListener('blur', handler, true);
-  }, []);
 
   // On mount (after login), the server is the single source of truth.
   // If the server has data, replace local state with it. If it has nothing
