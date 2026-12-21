@@ -40,12 +40,6 @@ export default function LoginView() {
             <span className="text-sm font-semibold">Owner Login</span>
           </div>
 
-          {offline && (
-            <div className="flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>Server se connect nahi ho paya. Thori dair baad dubara koshish karein.</span>
-            </div>
-          )}
 
           {error && (
             <div className="flex items-start gap-2 p-2.5 bg-red-50 border border-red-200 rounded-lg text-[11px] text-red-700">
