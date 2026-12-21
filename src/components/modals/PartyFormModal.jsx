@@ -14,6 +14,16 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
   const titleCase = (s = '') =>
     s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
 
+  // Browser extensions (password managers, autofill) can dispatch a synthetic
+  // change event with an empty value to "prepare" the field before fill,
+  // which wipes what the user is editing. Ignore any synthetic event that
+  // would clear a field that currently has content.
+  const safeChange = (current, setter) => (e) => {
+    const next = e.target.value;
+    if (e.nativeEvent && e.nativeEvent.isTrusted === false && next === '' && current !== '') return;
+    setter(next);
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -38,7 +48,7 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
       subtitle="City and market address are used for city-wise filtering and printing"
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-3" autoComplete="off">
         <div>
           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
             Party / Shop Name *
@@ -46,8 +56,10 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
           <input
             required
             type="text"
+            autoComplete="off"
+            name="party-name-nofill"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={safeChange(name, setName)}
             placeholder={isCustomer ? 'e.g., Al-Rehman Cloth House' : 'e.g., Sitara Textile Mills'}
             className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
           />
@@ -60,8 +72,10 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
             </label>
             <input
               type="text"
+              autoComplete="off"
+              name="party-phone-nofill"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={safeChange(phone, setPhone)}
               placeholder="0300-1234567"
               className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
@@ -72,8 +86,10 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
               required
               list="pk-cities-list"
               type="text"
+              autoComplete="off"
+              name="party-city-nofill"
               value={city}
-              onChange={(e) => setCity(e.target.value)}
+              onChange={safeChange(city, setCity)}
               placeholder="e.g., Lahore, Faisalabad, Mingora"
               className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
@@ -86,8 +102,10 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
           </label>
           <input
             type="text"
+            autoComplete="off"
+            name="party-address-nofill"
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={safeChange(address, setAddress)}
             placeholder="e.g., Shop #14, Azam Cloth Market"
             className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
           />
