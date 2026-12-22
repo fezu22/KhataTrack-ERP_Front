@@ -152,7 +152,9 @@ function KhataView({
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
         <input
-          type="text"
+          type="search"
+          autoComplete="off"
+          name="party-search-nofill"
           value={localSearch}
           onChange={(e) => setLocalSearch(e.target.value)}
           placeholder={`Search ${isCustomer ? 'customer' : 'supplier'} by name, phone, city, address…`}
