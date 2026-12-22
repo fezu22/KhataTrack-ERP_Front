@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Phone } from 'lucide-react';
 import ModalShell from '../ModalShell.jsx';
 
@@ -10,6 +10,13 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
   const [city, setCity] = useState(editingParty?.city || '');
   const [address, setAddress] = useState(editingParty?.address || '');
   const [openingBalance, setOpeningBalance] = useState('');
+  const nameRef = useRef(null);
+
+  // Put the cursor in the Party / Shop Name field as soon as the modal opens.
+  useEffect(() => {
+    const id = setTimeout(() => nameRef.current?.focus(), 50);
+    return () => clearTimeout(id);
+  }, []);
 
   const titleCase = (s = '') =>
     s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
@@ -54,6 +61,7 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
             Party / Shop Name *
           </label>
           <input
+            ref={nameRef}
             required
             type="text"
             autoComplete="off"
