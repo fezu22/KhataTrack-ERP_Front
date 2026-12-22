@@ -14,20 +14,42 @@ function CityPrintModal({
   onClose
 }) {
   const isCustomer = partyType === 'customer';
-  const [selectedCity, setSelectedCity] = useState(initialCity || 'All Cities');
+  // Empty set means "All Cities". Otherwise it holds the chosen city names.
+  const [selectedCities, setSelectedCities] = useState(() =>
+    initialCity && initialCity !== 'All Cities' ? new Set([initialCity]) : new Set()
+  );
   const [onlyWithBalance, setOnlyWithBalance] = useState(false);
   const [includeStatements, setIncludeStatements] = useState(false);
 
   const availableCities = useMemo(() => {
-    const uniq = Array.from(new Set(parties.map((p) => (p.city || 'Unspecified').trim()))).sort();
-    return ['All Cities', ...uniq];
+    return Array.from(new Set(parties.map((p) => (p.city || 'Unspecified').trim()))).sort();
   }, [parties]);
+
+  const allSelected = selectedCities.size === 0;
+
+  const toggleCity = (city) => {
+    setSelectedCities((prev) => {
+      const next = new Set(prev);
+      if (next.has(city)) next.delete(city);
+      else next.add(city);
+      return next;
+    });
+  };
+
+  const selectAll = () => setSelectedCities(new Set());
+
+  // Label used in the printed header and the button.
+  const cityLabel = allSelected
+    ? 'All Cities'
+    : selectedCities.size === 1
+    ? Array.from(selectedCities)[0]
+    : `${selectedCities.size} Cities`;
 
   const groupedByCity = useMemo(() => {
     const map = new Map();
     parties.forEach((p) => {
       const c = (p.city || 'Unspecified').trim();
-      if (selectedCity !== 'All Cities' && c !== selectedCity) return;
+      if (selectedCities.size > 0 && !selectedCities.has(c)) return;
       if (onlyWithBalance && (Number(p.balance) || 0) === 0) return;
       if (!map.has(c)) map.set(c, []);
       map.get(c).push(p);
@@ -39,7 +61,7 @@ function CityPrintModal({
         items,
         subtotal: items.reduce((s, p) => s + (Number(p.balance) || 0), 0)
       }));
-  }, [parties, selectedCity, onlyWithBalance]);
+  }, [parties, selectedCities, onlyWithBalance]);
 
   const totalParties = groupedByCity.reduce((s, g) => s + g.items.length, 0);
   const grandTotal = groupedByCity.reduce((s, g) => s + g.subtotal, 0);
@@ -53,13 +75,13 @@ function CityPrintModal({
       shopName: whatsappSettings.shopName,
       shopWhatsapp: whatsappSettings.shopContactWhatsapp,
       partyType,
-      selectedCity,
+      selectedCity: cityLabel,
       groupedByCity,
       includeStatements,
       ledgerEntries
     });
     onShowToast(
-      `Opening ${includeStatements ? 'full statements' : 'directory'} print for ${selectedCity}`
+      `Opening ${includeStatements ? 'full statements' : 'directory'} print for ${cityLabel}`
     );
   };
 
@@ -71,25 +93,48 @@ function CityPrintModal({
       onClose={onClose}
     >
       <div className="space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0]">
-          <div className="flex-1">
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-              Select City to Print
+        <div className="bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="block text-[11px] font-semibold text-slate-700">
+              Select Cities to Print (ek ya multiple)
             </label>
-            <select
-              value={selectedCity}
-              onChange={(e) => setSelectedCity(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg"
-            >
-              {availableCities.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <span className="text-[10px] text-slate-500">
+              {allSelected ? 'All cities selected' : `${selectedCities.size} selected`}
+            </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2.5 pb-1">
+          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+            <button
+              type="button"
+              onClick={selectAll}
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-full border transition-colors ${
+                allSelected
+                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                  : 'bg-white text-slate-600 border-[#E2E8F0] hover:border-teal-300'
+              }`}
+            >
+              All Cities
+            </button>
+            {availableCities.map((c) => {
+              const active = selectedCities.has(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => toggleCity(c)}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-full border transition-colors ${
+                    active
+                      ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                      : 'bg-white text-slate-600 border-[#E2E8F0] hover:border-teal-300'
+                  }`}
+                >
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1 border-t border-[#E2E8F0]">
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -176,7 +221,7 @@ function CityPrintModal({
           >
             <Printer className="w-3.5 h-3.5" />
             <span>
-              Print {selectedCity} {includeStatements ? 'Full Statements' : 'List'}
+              Print {cityLabel} {includeStatements ? 'Full Statements' : 'List'}
             </span>
           </button>
         </div>
