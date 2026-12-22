@@ -7,9 +7,12 @@ import ModalShell from '../components/ModalShell.jsx';
 const toDateKey = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 const formatDate = (dateKey) => !dateKey || dateKey === 'No date' ? 'Date not set' : new Date(`${dateKey}T12:00:00`).toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
+// Falls back to the series name's trailing number when no first cheque number
+// is given, so "1124" in either field yields 1124, 1125, 1126...
 const getChequeNumber = (startNumber, seriesName, index) => {
-  const match = String(startNumber || '').trim().match(/^(.*?)(\d+)$/);
-  if (!match) return `${String(startNumber || seriesName).trim()}-${String(index + 1).padStart(3, '0')}`;
+  const source = String(startNumber || '').trim() || String(seriesName || '').trim();
+  const match = source.match(/^(.*?)(\d+)$/);
+  if (!match) return `${source} ${index + 1}`;
   return `${match[1]}${String(Number(match[2]) + index).padStart(match[2].length, '0')}`;
 };
 
@@ -220,7 +223,10 @@ function WeeklyChequeView({ cheques, suppliers, customers, onAddCheques, onDelet
               <label className="text-[11px] font-medium text-slate-600">Number of cheques *
                 <input required min="1" max="200" type="number" value={chequeCount} disabled={Boolean(editingChequeId)} onChange={(event) => setChequeCount(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs disabled:bg-slate-50" />
               </label>
-              <label className="text-[11px] font-medium text-slate-600 sm:col-span-2">Amount per cheque (PKR) *
+              <label className="text-[11px] font-medium text-slate-600">First cheque number
+                <input value={startingChequeNo} onChange={(event) => setStartingChequeNo(event.target.value)} placeholder="e.g. 1124" className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+              </label>
+              <label className="text-[11px] font-medium text-slate-600">Amount per cheque (PKR) *
                 <input required min="1" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="e.g. 25000" className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
               </label>
             </div>
@@ -260,9 +266,6 @@ function WeeklyChequeView({ cheques, suppliers, customers, onAddCheques, onDelet
             <details className="rounded-lg border border-slate-200 px-3 py-2">
               <summary className="cursor-pointer text-[11px] font-semibold text-slate-600">Optional details</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="text-[11px] font-medium text-slate-600">First cheque number
-                  <input value={startingChequeNo} onChange={(event) => setStartingChequeNo(event.target.value)} placeholder="e.g. IFT-1001" className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
-                </label>
                 <label className="text-[11px] font-medium text-slate-600">Bank
                   <input value={bank} onChange={(event) => setBank(event.target.value)} placeholder="Bank name" className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
                 </label>
