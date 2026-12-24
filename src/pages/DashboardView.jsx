@@ -1,6 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { formatPKR } from '../utils/index.js';
+
+// Local YYYY-MM-DD for a Date (no timezone shift).
+const toDateKey = (d) =>
+  [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 // ============================================================================
 function DashboardView({
   totalReceivable,
@@ -15,6 +19,41 @@ function DashboardView({
   const [showReceivable, setShowReceivable] = useState(false);
   const [showPayable, setShowPayable] = useState(false);
   const stopAnd = (fn) => (e) => { e.stopPropagation(); e.preventDefault(); fn(); };
+
+  // Activity log filter: 'all' | 'today' | 'week' | 'date' (specific day).
+  const [activityFilter, setActivityFilter] = useState('all');
+  const [activityDate, setActivityDate] = useState('');
+
+  const filteredActivities = useMemo(() => {
+    const today = new Date();
+    const todayKey = toDateKey(today);
+    const weekAgo = new Date(today);
+    weekAgo.setDate(today.getDate() - 6); // today + previous 6 days = last 7 days
+    const weekAgoKey = toDateKey(weekAgo);
+
+    return (activities || []).filter((act) => {
+      const d = act.date;
+      if (!d) return activityFilter === 'all';
+      if (activityFilter === 'today') return d === todayKey;
+      if (activityFilter === 'week') return d >= weekAgoKey && d <= todayKey;
+      if (activityFilter === 'date') return activityDate ? d === activityDate : true;
+      return true;
+    });
+  }, [activities, activityFilter, activityDate]);
+
+  const filterBtn = (key, label) => (
+    <button
+      type="button"
+      onClick={() => { setActivityFilter(key); if (key !== 'date') setActivityDate(''); }}
+      className={`px-2.5 py-1 text-[11px] font-semibold rounded-full border transition-colors ${
+        activityFilter === key
+          ? 'bg-[#0F766E] text-white border-[#0F766E]'
+          : 'bg-white text-slate-600 border-[#E2E8F0] hover:border-teal-300'
+      }`}
+    >
+      {label}
+    </button>
+  );
   return (
     <div className="space-y-4">
       {/* Business summary */}
@@ -150,14 +189,33 @@ function DashboardView({
 
       {/* Recent Activity Log */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] p-3.5">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700 mb-2.5">
-          Recent Activity Log
-        </h2>
-        {activities.length === 0 ? (
-          <p className="text-xs text-slate-400 py-4 text-center">No recent activity yet.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+            Recent Activity Log
+          </h2>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filterBtn('all', 'All')}
+            {filterBtn('today', 'Today')}
+            {filterBtn('week', 'This Week')}
+            <input
+              type="date"
+              value={activityDate}
+              onChange={(e) => { setActivityDate(e.target.value); setActivityFilter('date'); }}
+              className={`px-2 py-1 text-[11px] font-semibold rounded-full border bg-white outline-none ${
+                activityFilter === 'date'
+                  ? 'border-[#0F766E] text-[#0F766E]'
+                  : 'border-[#E2E8F0] text-slate-600'
+              }`}
+            />
+          </div>
+        </div>
+        {filteredActivities.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4 text-center">
+            {activities.length === 0 ? 'No recent activity yet.' : 'Is filter ke liye koi activity nahi.'}
+          </p>
         ) : (
           <div className="divide-y divide-[#E2E8F0]">
-            {activities.slice(0, 6).map((act) => (
+            {filteredActivities.slice(0, 20).map((act) => (
               <div key={act.id} className="py-2 flex items-center justify-between gap-3 text-xs">
                 <div className="min-w-0">
                   <p className="font-medium text-slate-800 truncate">{act.title}</p>
