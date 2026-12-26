@@ -1,3 +1,4 @@
+import { pakistanDateKey } from './activityTime.js';
 // CONSTANTS & SUGGESTIONS (PAKISTANI TEXTILE BUSINESS)
 // ============================================================================
 export const STORAGE_KEY = 'khatatrack_textile_erp_v3';
@@ -57,19 +58,12 @@ export const formatPKR = (amount) => {
   return `${sign}Rs. ${Math.abs(num).toLocaleString('en-PK')}`;
 };
 
-// Local YYYY-MM-DD (not UTC). toISOString() returns UTC, so in timezones
-// behind/ahead of UTC the date could roll over and an entry made in the
-// evening would land on the wrong day and disappear from Today/recent views.
-const toLocalKey = (d) =>
-  [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+// Business dates are always Pakistan dates, even when the device's timezone is
+// set to another country.
+export const getTodayDate = () => pakistanDateKey();
 
-export const getTodayDate = () => toLocalKey(new Date());
-
-export const getOffsetDate = (daysOffset) => {
-  const d = new Date();
-  d.setDate(d.getDate() + daysOffset);
-  return toLocalKey(d);
-};
+// Pakistan has no daylight saving, so a day is always 24 hours.
+export const getOffsetDate = (daysOffset) => pakistanDateKey(Date.now() + daysOffset * 86400000);
 
 export const uid = (prefix = 'id') =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
