@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { sync } from '../utils/api.js';
-import { mergeWorkspace, missingEntries, addMissing } from '../utils/mergeWorkspace.js';
+import { same, mergeWorkspace, missingEntries, addMissing } from '../utils/mergeWorkspace.js';
 import { confirmRestoreEntries } from '../utils/alerts.js';
 import { STORAGE_KEY } from '../utils/index.js';
 
@@ -12,6 +12,9 @@ const SYNC_KEY = `${STORAGE_KEY}_sync`;
 const SAVE_DELAY = 800;
 const REFRESH_EVERY = 60000;
 const MAX_RETRY = 30000;
+// When wifi drops mid-request the browser can wait for minutes. Give up sooner
+// and retry; long enough for the free server to wake from sleep.
+const REQUEST_TIMEOUT = 60000;
 
 const readStored = () => {
   try {
@@ -50,6 +53,8 @@ export function useCloudSync(data, setData, prepare) {
     let loaded = false;
     let timer = null;
     let retry = 2000;
+    let request = null; // AbortController of the running request
+    let lastSent = null;
     let adopting = false; // a server copy is merged but not rendered yet
     const stored = readStored();
     let base = stored?.base || latest.current;
@@ -63,6 +68,12 @@ export function useCloudSync(data, setData, prepare) {
       try {
         localStorage.setItem(SYNC_KEY, JSON.stringify({ rev, base, local: latest.current, unchecked }));
       } catch (err) { console.error('Could not store local data:', err); }
+    };
+    const send = async (call) => {
+      request = new AbortController();
+      const limit = setTimeout(() => request?.abort(), REQUEST_TIMEOUT);
+      try { return await call(request.signal); }
+      finally { clearTimeout(limit); request = null; }
     };
     const schedule = (ms) => {
       clearTimeout(timer);
@@ -99,7 +110,7 @@ export function useCloudSync(data, setData, prepare) {
       let next = null;
       try {
         if (!loaded) {
-          const res = await sync.pull();
+          const res = await send((signal) => sync.pull(signal));
           if (stopped) return;
           loaded = true;
           adopt(res.data, res.clientRev || 0);
@@ -108,7 +119,8 @@ export function useCloudSync(data, setData, prepare) {
         } else if (isDirty()) {
           setStatus('syncing');
           const sent = latest.current;
-          const res = await sync.push(sent, rev);
+          lastSent = sent;
+          const res = await send((signal) => sync.push(sent, rev, signal));
           if (stopped) return;
           base = sent;
           rev = res.clientRev;
@@ -122,6 +134,8 @@ export function useCloudSync(data, setData, prepare) {
       } catch (err) {
         if (stopped) return;
         if (err.status === 409 && err.payload && 'clientRev' in err.payload) {
+          // Our earlier save arrived but wifi dropped before the reply came.
+          if (lastSent && same(err.payload.data, lastSent)) base = lastSent;
           adopt(err.payload.data, err.payload.clientRev);
           next = 200;
         } else if (err.status === 401) {
@@ -142,7 +156,7 @@ export function useCloudSync(data, setData, prepare) {
       if (stopped || busy || adopting || !loaded || document.hidden || isDirty()) return;
       busy = true;
       try {
-        const res = await sync.pull();
+        const res = await send((signal) => sync.pull(signal));
         if (!stopped && (res.clientRev || 0) !== rev) adopt(res.data, res.clientRev || 0);
       } catch { /* the next save or refresh reports it */ }
       finally {
@@ -150,11 +164,14 @@ export function useCloudSync(data, setData, prepare) {
         if (isDirty()) schedule(SAVE_DELAY);
       }
     };
-    const onOnline = () => schedule(0);
+    // A request started before wifi dropped may never finish: drop it, go again.
+    const onOnline = () => { retry = 2000; request?.abort(); schedule(300); };
+    const onOffline = () => request?.abort(); // shows 'not saved' at once
     const onLeave = (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } };
     const poll = setInterval(refresh, REFRESH_EVERY);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     window.addEventListener('beforeunload', onLeave);
 
     engine.current = () => {
@@ -168,10 +185,12 @@ export function useCloudSync(data, setData, prepare) {
 
     return () => {
       stopped = true;
+      request?.abort();
       clearTimeout(timer);
       clearInterval(poll);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       window.removeEventListener('beforeunload', onLeave);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -60,8 +60,8 @@ export const auth = {
   me:       ()     => apiFetch('/api/auth/me')
 };
 export const sync = {
-  pull: () => apiFetch('/api/sync'),
-  push: (data, baseRev) => apiFetch('/api/sync', { method: 'PUT', body: { data, baseRev, clientRev: baseRev + 1 } })
+  pull: (signal) => apiFetch('/api/sync', { signal }),
+  push: (data, baseRev, signal) => apiFetch('/api/sync', { method: 'PUT', signal, body: { data, baseRev, clientRev: baseRev + 1 } })
 };
 export const staff = {
   list:   ()                 => apiFetch('/api/staff'),

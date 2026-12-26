@@ -45,3 +45,9 @@ test('entries left on an old device can be restored, with their new party', () =
   assert.equal(m.parties[0].balance, 900); assert.equal(m.parties[1].balance, 50);
   assert.equal(addMissing(m, local).ledgerEntries.length, 3);
 });
+test('a save that arrived without its reply is not applied twice', () => {
+  const base = ws([bill], { products: [{ id: 'x', stock: 10 }] });
+  const local = ws([bill, e('a', 100)], { products: [{ id: 'x', stock: 7 }] });
+  const m = mergeWorkspace(base, local, structuredClone(local));
+  assert.equal(m.products[0].stock, 7); assert.equal(m.parties[0].balance, 900); assert.equal(m.ledgerEntries.length, 2);
+});

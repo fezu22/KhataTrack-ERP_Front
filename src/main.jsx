@@ -14,7 +14,9 @@ function Gate() {
       </div>
     );
   }
-  if (status === 'authed') return <App />;
+  // 'offline' = logged in but the server did not answer. Keep working on this
+  // device's copy; it is saved once the server is back.
+  if (status === 'authed' || status === 'offline') return <App />;
   return <LoginView />;
 }
 

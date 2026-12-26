@@ -4,7 +4,7 @@ const LISTS = ['parties', 'ledgerEntries', 'products', 'orders', 'stockMovements
 // Running totals: apply this device's change on top of the server's number.
 const COUNTERS = { products: ['stock'] };
 
-const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+export const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const num = (v) => Number(v) || 0;
 
 const mergeFields = (base = {}, local = {}, remote = {}, counters = []) => {
@@ -34,7 +34,8 @@ const mergeList = (name, base = [], local = [], remote = []) => {
 };
 
 export const mergeWorkspace = (base, local, remote) => {
-  if (same(local, base)) return remote;
+  // Equal to remote: our save arrived but its reply was lost.
+  if (same(local, base) || same(local, remote)) return remote;
   const b = base || {};
   const out = mergeFields(b, local, remote);
   for (const name of LISTS) out[name] = mergeList(name, b[name], local[name], remote[name]);
