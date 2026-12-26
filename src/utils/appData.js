@@ -57,12 +57,18 @@ export const formatPKR = (amount) => {
   return `${sign}Rs. ${Math.abs(num).toLocaleString('en-PK')}`;
 };
 
-export const getTodayDate = () => new Date().toISOString().split('T')[0];
+// Local YYYY-MM-DD (not UTC). toISOString() returns UTC, so in timezones
+// behind/ahead of UTC the date could roll over and an entry made in the
+// evening would land on the wrong day and disappear from Today/recent views.
+const toLocalKey = (d) =>
+  [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+
+export const getTodayDate = () => toLocalKey(new Date());
 
 export const getOffsetDate = (daysOffset) => {
   const d = new Date();
   d.setDate(d.getDate() + daysOffset);
-  return d.toISOString().split('T')[0];
+  return toLocalKey(d);
 };
 
 export const uid = (prefix = 'id') =>
