@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { LayoutDashboard, Users, Truck, ClipboardList, Settings, Search, CheckCircle2, Wifi, CalendarDays, LogOut, HandCoins } from 'lucide-react';
 import { useAuth } from './auth/AuthContext.jsx';
-import { useCloudSync, pullCloudWorkspace } from './hooks/useCloudSync.js';
+import { useCloudSync, readLocalWorkspace } from './hooks/useCloudSync.js';
 import { toast as alertToast, confirmLogout } from './utils/alerts.js';
-import { STORAGE_KEY, PAKISTAN_CITIES, TEXTILE_CATEGORIES, TEXTILE_UNITS, RETURN_REASONS, formatPKR, getTodayDate, getOffsetDate, uid, createDefaultData } from './utils/index.js';
+import { PAKISTAN_CITIES, TEXTILE_CATEGORIES, TEXTILE_UNITS, RETURN_REASONS, formatPKR, getTodayDate, getOffsetDate, uid, createDefaultData } from './utils/index.js';
 import WeeklyChequeView from './pages/WeeklyChequeView.jsx';
 import DashboardView from './pages/DashboardView.jsx';
 import KhataView from './pages/KhataView.jsx';
@@ -22,123 +22,78 @@ import ChequeSeriesReviewModal from './components/modals/ChequeSeriesReviewModal
 import OrderReviewModal from './components/modals/OrderReviewModal.jsx';
 import ReceiveAllCityModal from './components/modals/ReceiveAllCityModal.jsx';
 
+// Fill in defaults and run the small data repairs on a copy from the server.
+const prepareWorkspace = (remote) => {
+  const def = createDefaultData();
+  let data = { ...def, ...remote, whatsappSettings: { ...def.whatsappSettings, ...(remote?.whatsappSettings || {}) } };
+
+  // One-time migration: refresh series-ledger notes so old entries pick
+  // up the new per-cheque breakdown that prints into the statement.
+  data = ((prev) => {
+    const seriesIds = Array.from(new Set((prev.weeklyCheques || []).map((c) => c.seriesId).filter(Boolean)));
+    if (seriesIds.length === 0) return prev;
+    const nextLedger = prev.ledgerEntries.map((e) => {
+      if (!e.sourceChequeSeriesId) return e;
+      const cheques = prev.weeklyCheques.filter((c) => c.seriesId === e.sourceChequeSeriesId && c.status !== 'Bounced');
+      if (cheques.length === 0) return e;
+      const sorted = [...cheques].sort((a, b) => String(a.chequeNo || '').localeCompare(String(b.chequeNo || '')));
+      const breakdown = sorted.map((c) => {
+        const bank = c.bank ? ` ${c.bank}` : '';
+        const amt  = `Rs. ${Number(c.amount || 0).toLocaleString()}`;
+        const due  = c.dueDate ? ` · Due ${c.dueDate}` : '';
+        const st   = c.status && c.status !== 'Issued' ? ` · ${c.status}` : '';
+        return `• ${c.chequeNo || '—'}${bank} — ${amt}${due}${st}`;
+      }).join('\n');
+      const header = (e.note || '').split('\n')[0] || e.note || '';
+      return { ...e, note: `${header}\n${breakdown}` };
+    });
+    return { ...prev, ledgerEntries: nextLedger };
+  })(data);
+
+  // Data repair: earlier OrderReviewModal "Save" was zeroing items[0]
+  // receivedQty/damagedQty while receivingLogs kept growing. Rebuild
+  // received/damaged for SINGLE-item orders from their receivingLogs so
+  // the dashboard counters catch up to reality.
+  data = ((prev) => {
+    const nextOrders = (prev.orders || []).map((o) => {
+      const logs = o.receivingLogs || [];
+      if (!logs.length || !o.items || o.items.length !== 1) return o;
+      const sumQty = logs.reduce((s, l) => s + (Number(l.qty)     || 0), 0);
+      const sumDmg = logs.reduce((s, l) => s + (Number(l.damaged) || 0), 0);
+      const curQty = Number(o.items[0].receivedQty) || 0;
+      const curDmg = Number(o.items[0].damagedQty)  || 0;
+      if (sumQty === curQty && sumDmg === curDmg) return o;
+      const fixedItem = { ...o.items[0], receivedQty: sumQty, damagedQty: sumDmg };
+      const allDone   = sumQty + sumDmg >= (Number(fixedItem.orderedQty) || 0);
+      const anyDone   = sumQty + sumDmg > 0;
+      const nextStatus = allDone ? 'Completed' : (anyDone ? 'Partially Received' : o.status);
+      return { ...o, items: [fixedItem], status: nextStatus };
+    });
+    return { ...prev, orders: nextOrders };
+  })(data);
+  return data;
+};
+
 export default function App() {
-  // Initial state from localStorage cache only — server is the real source
-  // of truth and will overwrite this once /api/sync returns. Demo seeding was
-  // removed: production clients start with an empty workspace, always.
+  // Start from this device's cache; useCloudSync then merges the server copy.
   const [data, setData] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const def = createDefaultData();
-        return {
-          ...def,
-          ...parsed,
-          whatsappSettings: { ...def.whatsappSettings, ...(parsed.whatsappSettings || {}) }
-        };
-      }
-    } catch (e) {
-      console.error('Failed to load local state:', e);
-    }
-    return createDefaultData();
+    const def = createDefaultData();
+    const saved = readLocalWorkspace();
+    if (!saved) return def;
+    return { ...def, ...saved, whatsappSettings: { ...def.whatsappSettings, ...(saved.whatsappSettings || {}) } };
   });
 
   const { user, logout } = useAuth();
-  const [cloudStatus, setCloudStatus] = useState('syncing');
 
-
-  // On mount (after login), the server is the single source of truth.
-  // If the server has data, replace local state with it. If it has nothing
-  // (fresh account), start from an empty workspace — never show stale
-  // localStorage demo data from an earlier build.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const remote = await pullCloudWorkspace();
-      if (cancelled) return;
-      const def = createDefaultData();
-      if (remote && typeof remote === 'object') {
-        // Overlay demo data when remote arrays are empty (fresh workspace).
-        const pick = (k) => (Array.isArray(remote[k]) && remote[k].length > 0) ? remote[k] : def[k];
-        setData({
-          ...def,
-          ...remote,
-          parties:        pick('parties'),
-          ledgerEntries:  pick('ledgerEntries'),
-          products:       pick('products'),
-          orders:         pick('orders'),
-          stockMovements: pick('stockMovements'),
-          activities:     pick('activities'),
-          weeklyCheques:  pick('weeklyCheques'),
-          whatsappSettings: { ...def.whatsappSettings, ...(remote.whatsappSettings || {}) }
-        });
-      } else {
-        setData(def);
-      }
-      setCloudStatus('synced');
-
-      // One-time migration: refresh series-ledger notes so old entries pick
-      // up the new per-cheque breakdown that prints into the statement.
-      setData((prev) => {
-        const seriesIds = Array.from(new Set((prev.weeklyCheques || []).map((c) => c.seriesId).filter(Boolean)));
-        if (seriesIds.length === 0) return prev;
-        const nextLedger = prev.ledgerEntries.map((e) => {
-          if (!e.sourceChequeSeriesId) return e;
-          const cheques = prev.weeklyCheques.filter((c) => c.seriesId === e.sourceChequeSeriesId && c.status !== 'Bounced');
-          if (cheques.length === 0) return e;
-          const sorted = [...cheques].sort((a, b) => String(a.chequeNo || '').localeCompare(String(b.chequeNo || '')));
-          const breakdown = sorted.map((c) => {
-            const bank = c.bank ? ` ${c.bank}` : '';
-            const amt  = `Rs. ${Number(c.amount || 0).toLocaleString()}`;
-            const due  = c.dueDate ? ` · Due ${c.dueDate}` : '';
-            const st   = c.status && c.status !== 'Issued' ? ` · ${c.status}` : '';
-            return `• ${c.chequeNo || '—'}${bank} — ${amt}${due}${st}`;
-          }).join('\n');
-          const header = (e.note || '').split('\n')[0] || e.note || '';
-          return { ...e, note: `${header}\n${breakdown}` };
-        });
-        return { ...prev, ledgerEntries: nextLedger };
-      });
-
-      // Data repair: earlier OrderReviewModal "Save" was zeroing items[0]
-      // receivedQty/damagedQty while receivingLogs kept growing. Rebuild
-      // received/damaged for SINGLE-item orders from their receivingLogs so
-      // the dashboard counters catch up to reality.
-      setData((prev) => {
-        const nextOrders = (prev.orders || []).map((o) => {
-          const logs = o.receivingLogs || [];
-          if (!logs.length || !o.items || o.items.length !== 1) return o;
-          const sumQty = logs.reduce((s, l) => s + (Number(l.qty)     || 0), 0);
-          const sumDmg = logs.reduce((s, l) => s + (Number(l.damaged) || 0), 0);
-          const curQty = Number(o.items[0].receivedQty) || 0;
-          const curDmg = Number(o.items[0].damagedQty)  || 0;
-          if (sumQty === curQty && sumDmg === curDmg) return o;
-          const fixedItem = { ...o.items[0], receivedQty: sumQty, damagedQty: sumDmg };
-          const allDone   = sumQty + sumDmg >= (Number(fixedItem.orderedQty) || 0);
-          const anyDone   = sumQty + sumDmg > 0;
-          const nextStatus = allDone ? 'Completed' : (anyDone ? 'Partially Received' : o.status);
-          return { ...o, items: [fixedItem], status: nextStatus };
-        });
-        return { ...prev, orders: nextOrders };
-      });
-    })();
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useCloudSync(data, {
-    enabled: true,
-    onError: () => setCloudStatus('offline')
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch (e) {
-      console.error('Failed to save local state:', e);
-    }
-  }, [data]);
+  // Loads the server copy, merges this device's unsaved changes, and saves.
+  // Nothing is ever sent before the server copy has been loaded.
+  const cloudStatus = useCloudSync(data, setData, prepareWorkspace);
+  const cloud = {
+    synced:  { label: 'Saved to server',            box: 'bg-emerald-50 border-emerald-200/70', icon: 'text-[#10B981]', text: 'text-emerald-600' },
+    syncing: { label: 'Saving...',                  box: 'bg-sky-50 border-sky-200',            icon: 'text-sky-600',   text: 'text-sky-700' },
+    offline: { label: 'Not saved yet - retrying',   box: 'bg-amber-50 border-amber-200',        icon: 'text-amber-600', text: 'text-amber-700' },
+    expired: { label: 'Not saved - login again',    box: 'bg-red-50 border-red-200',            icon: 'text-red-600',   text: 'text-red-700' }
+  }[cloudStatus];
 
   // Convenience: clicking into any text / number / textarea input CLEARS its
   // existing value automatically — owner doesn't have to delete the default
@@ -1144,9 +1099,9 @@ export default function App() {
         <div className={`border-t border-[#E2E8F0] space-y-2 ${sidebarCollapsed ? 'p-1.5' : 'p-3'}`}>
           {sidebarCollapsed ? (
             <>
-              <div title={cloudStatus === 'offline' ? 'Offline • Local cache' : 'Cloud synced'}
-                   className={`w-full flex items-center justify-center py-2 rounded-lg border ${cloudStatus === 'offline' ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200/70'}`}>
-                <Wifi className={`w-3.5 h-3.5 ${cloudStatus === 'offline' ? 'text-amber-600' : 'text-[#10B981]'}`} />
+              <div title={cloud.label}
+                   className={`w-full flex items-center justify-center py-2 rounded-lg border ${cloud.box}`}>
+                <Wifi className={`w-3.5 h-3.5 ${cloud.icon}`} />
               </div>
               <button
                 onClick={handleLogout}
@@ -1158,14 +1113,14 @@ export default function App() {
             </>
           ) : (
             <>
-              <div className={`px-2.5 py-2 rounded-lg border flex items-center gap-2 ${cloudStatus === 'offline' ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200/70'}`}>
-                <Wifi className={`w-3.5 h-3.5 shrink-0 ${cloudStatus === 'offline' ? 'text-amber-600' : 'text-[#10B981]'}`} />
+              <div className={`px-2.5 py-2 rounded-lg border flex items-center gap-2 ${cloud.box}`}>
+                <Wifi className={`w-3.5 h-3.5 shrink-0 ${cloud.icon}`} />
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold text-slate-800 truncate">
                     {user?.shopName || whatsappSettings.shopName}
                   </p>
-                  <p className={`text-[10px] ${cloudStatus === 'offline' ? 'text-amber-700' : 'text-emerald-600'}`}>
-                    {cloudStatus === 'offline' ? 'Offline • Local cache' : 'Cloud synced'}
+                  <p className={`text-[10px] ${cloud.text}`}>
+                    {cloud.label}
                   </p>
                 </div>
               </div>
@@ -1206,9 +1161,9 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-              Online Synced
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${cloud.box} ${cloud.text}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-current" />
+              {cloud.label}
             </span>
           </div>
         </header>

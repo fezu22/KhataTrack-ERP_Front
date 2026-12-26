@@ -61,7 +61,7 @@ export const auth = {
 };
 export const sync = {
   pull: () => apiFetch('/api/sync'),
-  push: (data, clientRev) => apiFetch('/api/sync', { method: 'PUT', body: { data, clientRev } })
+  push: (data, baseRev) => apiFetch('/api/sync', { method: 'PUT', body: { data, baseRev, clientRev: baseRev + 1 } })
 };
 export const staff = {
   list:   ()                 => apiFetch('/api/staff'),

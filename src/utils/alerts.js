@@ -45,11 +45,13 @@ export async function confirmAction({
   confirmText = 'Yes',
   cancelText  = 'Cancel',
   icon  = 'question',
-  danger = false
+  danger = false,
+  preserveLines = false
 } = {}) {
   const res = await base.fire({
     title,
     text,
+    ...(preserveLines ? { customClass: { popup: 'rounded-xl', htmlContainer: 'whitespace-pre-line' } } : {}),
     icon,
     showCancelButton: true,
     confirmButtonText: confirmText,
@@ -108,6 +110,21 @@ export const confirmLogout = () =>
     cancelText:  'Ruk jao',
     icon: 'question'
   });
+
+// Old app versions could leave entries on a device that never reached the server.
+export function confirmRestoreEntries(entries, names) {
+  const lines = entries.slice(0, 8).map((e) =>
+    `${e.date} | ${names.get(e.partyId) || 'Unknown'} | ${e.type === 'plus' ? '+' : '-'} Rs. ${Number(e.amount || 0).toLocaleString()}`);
+  if (entries.length > 8) lines.push(`... aur ${entries.length - 8} entries`);
+  return confirmAction({
+    title: `${entries.length} entries server par nahi hain`,
+    text: `Yeh entries sirf is device par hain. Agar aap ne inhe khud delete kiya tha to "Nahi" dabayein.\n\n${lines.join('\n')}`,
+    confirmText: 'Haan, wapas lao',
+    cancelText: 'Nahi',
+    icon: 'warning',
+    preserveLines: true
+  });
+}
 
 export const confirmClearAll = () =>
   confirmAction({

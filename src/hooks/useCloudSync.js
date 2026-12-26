@@ -1,63 +1,183 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sync } from '../utils/api.js';
+import { mergeWorkspace, missingEntries, addMissing } from '../utils/mergeWorkspace.js';
+import { confirmRestoreEntries } from '../utils/alerts.js';
+import { STORAGE_KEY } from '../utils/index.js';
+
+// This device's data together with the server copy it was based on, so unsaved
+// work survives a refresh. Both live in ONE key: if they were written apart, a
+// second tab could mix them and entries would look deleted. The older app's
+// cache (STORAGE_KEY) is only read, never overwritten.
+const SYNC_KEY = `${STORAGE_KEY}_sync`;
+const SAVE_DELAY = 800;
+const REFRESH_EVERY = 60000;
+const MAX_RETRY = 30000;
+
+const readStored = () => {
+  try {
+    const s = JSON.parse(localStorage.getItem(SYNC_KEY));
+    return s?.base && s?.local ? s : null;
+  } catch { return null; }
+};
+
+const readOldCache = () => {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return null; }
+};
+
+export const readLocalWorkspace = () => {
+  const stored = readStored();
+  if (stored) return stored.local;
+  return readOldCache();
+};
 
 /**
- * Debounced cloud sync for the full workspace blob.
- *
- * The frontend already persists to localStorage on every `setData`. This hook
- * adds a second write to the backend, debounced so bursts of edits collapse
- * into one PUT. We keep localStorage as a fallback cache so the app opens
- * even if the API is unreachable at boot.
- *
- * `enabled` is `true` only when the user is authed; otherwise the hook is
- * a no-op and data stays local. On failure we never clear local data.
+ * Keeps the workspace saved on the server.
+ *  - Nothing is sent until the server copy has been loaded.
+ *  - Each save names the revision it is based on. If another device saved
+ *    first, both sets of changes are merged and the save is repeated.
+ *  - A failed load or save is retried until it works.
+ * Returns 'syncing' | 'synced' | 'offline' | 'expired'.
  */
-export function useCloudSync(data, { enabled, delay = 800, onError } = {}) {
-  const timer    = useRef(null);
-  const lastSent = useRef('');
-  const inFlight = useRef(false);
-  const revRef   = useRef(0);
+export function useCloudSync(data, setData, prepare) {
+  const [status, setStatus] = useState('syncing');
+  const latest = useRef(data);
+  const engine = useRef(null);
+  latest.current = data;
 
   useEffect(() => {
-    if (!enabled || !data) return;
-    const serialized = JSON.stringify(data);
-    if (serialized === lastSent.current) return;
+    let stopped = false;
+    let busy = false;
+    let loaded = false;
+    let timer = null;
+    let retry = 2000;
+    let adopting = false; // a server copy is merged but not rendered yet
+    const stored = readStored();
+    let base = stored?.base || latest.current;
+    let rev = stored?.rev || 0;
+    // True until the older app version's cache was compared with the server.
+    let unchecked = !stored || stored.unchecked;
 
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      if (inFlight.current) {
-        // reschedule: another push is already going out
-        timer.current = setTimeout(() => {
-          lastSent.current = ''; // force resend
-        }, delay);
-        return;
-      }
-      inFlight.current = true;
+    const isDirty = () => latest.current !== base && JSON.stringify(latest.current) !== JSON.stringify(base);
+    const persist = () => {
+      if (adopting) return;
       try {
-        revRef.current += 1;
-        await sync.push(data, revRef.current);
-        lastSent.current = serialized;
-      } catch (err) {
-        if (onError) onError(err);
-      } finally {
-        inFlight.current = false;
+        localStorage.setItem(SYNC_KEY, JSON.stringify({ rev, base, local: latest.current, unchecked }));
+      } catch (err) { console.error('Could not store local data:', err); }
+    };
+    const schedule = (ms) => {
+      clearTimeout(timer);
+      if (!stopped) timer = setTimeout(run, ms);
+    };
+    const adopt = (remote, remoteRev) => {
+      const from = base;
+      const server = remote || prepare({});
+      const ready = prepare(server);
+      base = server;
+      rev = remoteRev;
+      adopting = true;
+      // Updater form, so typing that lands during the request is merged too.
+      setData((prev) => mergeWorkspace(from, prev, ready));
+    };
+
+    const offerRescue = async (remote) => {
+      const cache = readOldCache();
+      const missing = missingEntries(cache, remote);
+      if (missing.length) {
+        const names = new Map((cache.parties || []).map((p) => [p.id, p.name]));
+        const restore = await confirmRestoreEntries(missing, names);
+        if (stopped) return;
+        if (restore) setData((prev) => addMissing(prev, cache));
       }
-    }, delay);
+      unchecked = false;
+      persist();
+    };
 
-    return () => clearTimeout(timer.current);
-  }, [data, enabled, delay, onError]);
-}
+    async function run() {
+      if (busy || stopped) return;
+      if (adopting) { schedule(100); return; }
+      busy = true;
+      let next = null;
+      try {
+        if (!loaded) {
+          const res = await sync.pull();
+          if (stopped) return;
+          loaded = true;
+          adopt(res.data, res.clientRev || 0);
+          if (unchecked) offerRescue(res.data);
+          next = SAVE_DELAY;
+        } else if (isDirty()) {
+          setStatus('syncing');
+          const sent = latest.current;
+          const res = await sync.push(sent, rev);
+          if (stopped) return;
+          base = sent;
+          rev = res.clientRev;
+          persist();
+          if (isDirty()) next = SAVE_DELAY;
+          else setStatus('synced');
+        } else {
+          setStatus('synced');
+        }
+        retry = 2000;
+      } catch (err) {
+        if (stopped) return;
+        if (err.status === 409 && err.payload && 'clientRev' in err.payload) {
+          adopt(err.payload.data, err.payload.clientRev);
+          next = 200;
+        } else if (err.status === 401) {
+          setStatus('expired');
+        } else {
+          setStatus('offline');
+          next = retry;
+          retry = Math.min(retry * 2, MAX_RETRY);
+        }
+      } finally {
+        busy = false;
+        if (next !== null) schedule(next);
+      }
+    }
 
-/**
- * One-shot pull of the server workspace. Returns a stable async getter so the
- * caller controls when to use it (typically right after the auth state flips
- * to 'authed').
- */
-export async function pullCloudWorkspace() {
-  try {
-    const { data } = await sync.pull();
-    return data || null;
-  } catch {
-    return null;
-  }
+    // Bring in what other devices saved.
+    const refresh = async () => {
+      if (stopped || busy || adopting || !loaded || document.hidden || isDirty()) return;
+      busy = true;
+      try {
+        const res = await sync.pull();
+        if (!stopped && (res.clientRev || 0) !== rev) adopt(res.data, res.clientRev || 0);
+      } catch { /* the next save or refresh reports it */ }
+      finally {
+        busy = false;
+        if (isDirty()) schedule(SAVE_DELAY);
+      }
+    };
+    const onOnline = () => schedule(0);
+    const onLeave = (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } };
+    const poll = setInterval(refresh, REFRESH_EVERY);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('beforeunload', onLeave);
+
+    engine.current = () => {
+      adopting = false;
+      persist();
+      if (!loaded || !isDirty()) return;
+      setStatus((s) => (s === 'synced' ? 'syncing' : s));
+      schedule(SAVE_DELAY);
+    };
+    run();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('beforeunload', onLeave);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { engine.current?.(); }, [data]);
+
+  return status;
 }
