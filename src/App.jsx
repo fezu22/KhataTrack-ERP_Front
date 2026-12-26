@@ -296,13 +296,14 @@ export default function App() {
         activities: [
           {
             id: uid('act'),
+            createdAt: new Date().toISOString(),
             type: 'khata',
             title: `Added ${form.type === 'customer' ? 'Customer' : 'Supplier'}: ${newParty.name} (${newParty.city})`,
             amount: opening,
             date: getTodayDate()
           },
           ...prev.activities
-        ].slice(0, 40)
+        ]
       }));
       if (form.type === 'customer') setSelectedCustomerId(newParty.id);
       else setSelectedSupplierId(newParty.id);
@@ -380,13 +381,14 @@ export default function App() {
       activities: [
         {
           id: uid('act'),
+          createdAt: new Date().toISOString(),
           type: 'khata',
           title: `${type === 'plus' ? '+' : '-'} ${formatPKR(numAmount)} (${party.name})`,
           amount: newDelta,
           date: entry.date
         },
         ...prev.activities
-      ].slice(0, 40)
+      ]
     }));
 
     setKhataEntryModal({ open: false, party: null, type: 'plus', entry: null });
@@ -529,13 +531,14 @@ export default function App() {
       activities: [
         {
           id: uid('act'),
+          createdAt: new Date().toISOString(),
           type: 'order',
           title: `Created ${orderNum}: ${summary} (${supplier?.name || 'Supplier'})`,
           amount: orderValue,
           date: getTodayDate()
         },
         ...prev.activities
-      ].slice(0, 40)
+      ]
     }));
 
     setCreateOrderModal({ open: false, presetProductId: null });
@@ -661,13 +664,14 @@ export default function App() {
         activities: [
           {
             id: uid('act'),
+            createdAt: new Date().toISOString(),
             type: 'order',
             title: `Received ${rec} ${item.unit} on ${order.orderNumber}${dmg > 0 ? ` (${dmg} damaged)` : ''}`,
             amount: receivedValue,
             date: getTodayDate()
           },
           ...prev.activities
-        ].slice(0, 40)
+        ]
       };
     });
 
@@ -723,13 +727,14 @@ export default function App() {
       activities: [
         {
           id: uid('act'),
+          createdAt: new Date().toISOString(),
           type: 'return',
           title: `Returned ${numQty} ${prod.unit} ${prod.name} to ${supplier.name}`,
           amount: -numDeduction,
           date: getTodayDate()
         },
         ...prev.activities
-      ].slice(0, 40)
+      ]
     }));
 
     setReturnStockModal({ open: false, presetSupplierId: null, presetProductId: null });
@@ -826,13 +831,14 @@ export default function App() {
         activities: [
           {
             id: uid('act'),
+            createdAt: new Date().toISOString(),
             type: 'khata',
             title: `Bulk receive from ${city} — ${entries.length} customers (${formatPKR(totalAmt)})`,
             amount: -totalAmt,
             date: date || getTodayDate()
           },
           ...prev.activities
-        ].slice(0, 40)
+        ]
       };
     });
     setReceiveAllModal({ open: false });
@@ -936,6 +942,7 @@ export default function App() {
         activities: [
           {
             id: uid('act'),
+            createdAt: new Date().toISOString(),
             type: 'khata',
             title: `Cheque series ${newCheques[0].seriesName || ''} (${newCheques.length} cheques) recorded for ${newCheques[0].partyName}`,
             amount: -newCheques
@@ -944,7 +951,7 @@ export default function App() {
             date: newCheques[0].date || getTodayDate()
           },
           ...prev.activities
-        ].slice(0, 40)
+        ]
       };
       return recomputeSeriesLedger(withCheques, seriesId);
     });
@@ -1215,6 +1222,8 @@ export default function App() {
               pendingOrders={pendingOrders}
               suppliers={suppliers}
               activities={activities}
+              ledgerEntries={ledgerEntries}
+              parties={parties}
               onNavigate={setActiveTab}
               onOpenReceive={(order) => setReceiveOrderModal({ open: true, order })}
               onOpenOrderDetail={(orderId) => setOrderReviewModal({ open: true, orderId })}

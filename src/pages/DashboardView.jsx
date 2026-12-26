@@ -1,17 +1,17 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { formatPKR } from '../utils/index.js';
 
-// Local YYYY-MM-DD for a Date (no timezone shift).
-const toDateKey = (d) =>
-  [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-// ============================================================================
+import { activityTimestamp, activityDay, pakistanDateKey, formatActivityTime } from '../utils/activityTime.js';
+
 function DashboardView({
   totalReceivable,
   totalPayable,
   pendingOrders,
   suppliers,
-  activities,
+  activities = [],
+  ledgerEntries = [],
+  parties = [],
   onNavigate,
   onOpenReceive,
   onOpenOrderDetail
@@ -23,23 +23,39 @@ function DashboardView({
   // Activity log filter: 'all' | 'today' | 'week' | 'date' (specific day).
   const [activityFilter, setActivityFilter] = useState('all');
   const [activityDate, setActivityDate] = useState('');
+  const [historyView, setHistoryView] = useState('ledger');
+  const [visibleCount, setVisibleCount] = useState(50);
+  const [todayKey, setTodayKey] = useState(() => pakistanDateKey());
+
+  useEffect(() => {
+    const timer = setInterval(() => setTodayKey(pakistanDateKey()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => setVisibleCount(50), [activityFilter, activityDate, historyView]);
+
+  const history = useMemo(() => {
+    if (historyView === 'activity') return activities;
+    const names = new Map(parties.map(p => [p.id, p]));
+    return ledgerEntries.map(entry => {
+      const party = names.get(entry.partyId);
+      return { ...entry, amount: (entry.type === 'plus' ? 1 : -1) * Number(entry.amount || 0), title: [party?.name || 'Unknown party', party?.city, entry.category, entry.parchiNo && ('Bill / Parchi: ' + entry.parchiNo)].filter(Boolean).join(' • ') };
+    });
+  }, [historyView, activities, ledgerEntries, parties]);
 
   const filteredActivities = useMemo(() => {
-    const today = new Date();
-    const todayKey = toDateKey(today);
-    const weekAgo = new Date(today);
-    weekAgo.setDate(today.getDate() - 6); // today + previous 6 days = last 7 days
-    const weekAgoKey = toDateKey(weekAgo);
+    const weekAgo = new Date(todayKey + 'T12:00:00+05:00');
+    weekAgo.setUTCDate(weekAgo.getUTCDate() - 6);
+    const weekAgoKey = pakistanDateKey(weekAgo);
 
-    return (activities || []).filter((act) => {
-      const d = act.date;
+    return history.filter((act) => {
+      const d = activityDay(act);
       if (!d) return activityFilter === 'all';
       if (activityFilter === 'today') return d === todayKey;
       if (activityFilter === 'week') return d >= weekAgoKey && d <= todayKey;
       if (activityFilter === 'date') return activityDate ? d === activityDate : true;
       return true;
-    });
-  }, [activities, activityFilter, activityDate]);
+    }).slice().sort((a, b) => (Date.parse(activityTimestamp(b)) || 0) - (Date.parse(activityTimestamp(a)) || 0));
+  }, [history, activityFilter, activityDate, todayKey]);
 
   const filterBtn = (key, label) => (
     <button
@@ -191,12 +207,14 @@ function DashboardView({
       <div className="bg-white rounded-xl border border-[#E2E8F0] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-            Recent Activity Log
+            Activity History
           </h2>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setHistoryView('ledger')} className={historyView === 'ledger' ? 'text-xs font-bold text-teal-700 underline' : 'text-xs text-slate-500'}>All Khata Entries</button>
+            <button type="button" onClick={() => setHistoryView('activity')} className={historyView === 'activity' ? 'text-xs font-bold text-teal-700 underline' : 'text-xs text-slate-500'}>Activity Log</button>
             {filterBtn('all', 'All')}
             {filterBtn('today', 'Today')}
-            {filterBtn('week', 'This Week')}
+            {filterBtn('week', 'Last 7 Days')}
             <input
               type="date"
               value={activityDate}
@@ -209,17 +227,20 @@ function DashboardView({
             />
           </div>
         </div>
+        <p className="text-[10px] text-slate-500 mb-2">{filteredActivities.length} records • Pakistan time (PKT) • Filters use recorded time. Transaction date is shown separately. Older removed activity logs are unavailable.</p>
         {filteredActivities.length === 0 ? (
           <p className="text-xs text-slate-400 py-4 text-center">
-            {activities.length === 0 ? 'No recent activity yet.' : 'Is filter ke liye koi activity nahi.'}
+            {history.length === 0 ? 'No recent activity yet.' : 'Is filter ke liye koi activity nahi.'}
           </p>
         ) : (
           <div className="divide-y divide-[#E2E8F0]">
-            {filteredActivities.slice(0, 20).map((act) => (
+            {filteredActivities.slice(0, visibleCount).map((act) => (
               <div key={act.id} className="py-2 flex items-center justify-between gap-3 text-xs">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-800 truncate">{act.title}</p>
-                  <p className="text-[10px] text-slate-400">{act.date}</p>
+                  <p className="font-medium text-slate-800 break-words">{act.title}</p>
+                  <p className="text-[11px] font-semibold text-slate-600">{formatActivityTime(act)}</p>
+                  <p className="text-[10px] text-slate-400">Transaction date: {act.date || 'Not recorded'}</p>
+                  {historyView === 'ledger' && act.note && <p className="text-[10px] text-slate-500 break-words">{act.note}</p>}
                 </div>
                 {act.amount !== 0 && (
                   <span
@@ -233,6 +254,7 @@ function DashboardView({
                 )}
               </div>
             ))}
+            {filteredActivities.length > visibleCount && <button type="button" className="mt-3 px-3 py-2 rounded bg-teal-50 text-teal-700 text-xs font-semibold" onClick={() => setVisibleCount(count => count + 50)}>Show more ({filteredActivities.length - visibleCount} remaining)</button>}
           </div>
         )}
       </div>
