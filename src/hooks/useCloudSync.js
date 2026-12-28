@@ -16,6 +16,10 @@ const MAX_RETRY = 30000;
 // and retry; long enough for the free server to wake from sleep.
 const REQUEST_TIMEOUT = 60000;
 
+// True while this tab holds work that neither the server nor the device has.
+let unstoredWork = false;
+export const hasUnstoredWork = () => unstoredWork;
+
 const readStored = () => {
   try {
     const s = JSON.parse(localStorage.getItem(SYNC_KEY));
@@ -69,9 +73,11 @@ export function useCloudSync(data, setData, prepare) {
       if (adopting || stopped) return;
       try {
         localStorage.setItem(SYNC_KEY, JSON.stringify({ rev, base, local: latest.current, unchecked }));
+        unstoredWork = false;
         setStored(true);
       } catch (err) {
         console.error('Could not store local data:', err);
+        unstoredWork = isDirty();
         setStored(false);
       }
     };

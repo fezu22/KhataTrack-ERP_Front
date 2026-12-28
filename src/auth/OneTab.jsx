@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { hasUnstoredWork } from '../hooks/useCloudSync.js';
 
 const LOCK = 'khatatrack-open-tab';
 
@@ -24,7 +25,13 @@ export default function OneTab({ children }) {
       clearTimeout(slow);
       setState('open');
     });
-    const onLost = () => { if (!ended) setState('busy'); };
+    // Closing the app here would drop work that is saved nowhere else: let it
+    // reach the server first.
+    const onLost = () => {
+      if (ended) return;
+      if (hasUnstoredWork()) setTimeout(onLost, 1000);
+      else setState('busy');
+    };
     // On a refresh the old page may need a moment to let go. After that stop
     // waiting: a forgotten tab must not take over when the main one refreshes.
     const slow = setTimeout(() => { queue.abort(); setState('busy'); }, 1500);
