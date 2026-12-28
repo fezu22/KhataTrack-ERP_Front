@@ -39,10 +39,12 @@ export const readLocalWorkspace = () => {
  *  - Each save names the revision it is based on. If another device saved
  *    first, both sets of changes are merged and the save is repeated.
  *  - A failed load or save is retried until it works.
- * Returns 'syncing' | 'synced' | 'offline' | 'expired'.
+ * Returns 'syncing' | 'synced' | 'offline' | 'expired', or 'unstored' when
+ * unsaved work could not even be kept on this device.
  */
 export function useCloudSync(data, setData, prepare) {
   const [status, setStatus] = useState('syncing');
+  const [stored, setStored] = useState(true);
   const latest = useRef(data);
   const engine = useRef(null);
   latest.current = data;
@@ -56,18 +58,22 @@ export function useCloudSync(data, setData, prepare) {
     let request = null; // AbortController of the running request
     let lastSent = null;
     let adopting = false; // a server copy is merged but not rendered yet
-    const stored = readStored();
-    let base = stored?.base || latest.current;
-    let rev = stored?.rev || 0;
+    const saved = readStored();
+    let base = saved?.base || latest.current;
+    let rev = saved?.rev || 0;
     // True until the older app version's cache was compared with the server.
-    let unchecked = !stored || stored.unchecked;
+    let unchecked = !saved || saved.unchecked;
 
     const isDirty = () => latest.current !== base && JSON.stringify(latest.current) !== JSON.stringify(base);
     const persist = () => {
-      if (adopting) return;
+      if (adopting || stopped) return;
       try {
         localStorage.setItem(SYNC_KEY, JSON.stringify({ rev, base, local: latest.current, unchecked }));
-      } catch (err) { console.error('Could not store local data:', err); }
+        setStored(true);
+      } catch (err) {
+        console.error('Could not store local data:', err);
+        setStored(false);
+      }
     };
     const send = async (call) => {
       request = new AbortController();
@@ -117,7 +123,7 @@ export function useCloudSync(data, setData, prepare) {
           if (unchecked) offerRescue(res.data);
           next = SAVE_DELAY;
         } else if (isDirty()) {
-          setStatus('syncing');
+          setStatus((s) => (s === 'synced' ? 'syncing' : s)); // a retry stays 'not saved'
           const sent = latest.current;
           lastSent = sent;
           const res = await send((signal) => sync.push(sent, rev, signal));
@@ -140,6 +146,7 @@ export function useCloudSync(data, setData, prepare) {
           next = 200;
         } else if (err.status === 401) {
           setStatus('expired');
+          next = MAX_RETRY; // the user may log in again in another window
         } else {
           setStatus('offline');
           next = retry;
@@ -198,5 +205,5 @@ export function useCloudSync(data, setData, prepare) {
 
   useEffect(() => { engine.current?.(); }, [data]);
 
-  return status;
+  return !stored && status !== 'synced' ? 'unstored' : status;
 }

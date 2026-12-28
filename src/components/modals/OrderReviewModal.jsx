@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Package, Truck, Calendar, Hash, FileText, Trash2, Plus, ChevronLeft, ChevronRight, PackageCheck } from 'lucide-react';
 import { formatPKR, getTodayDate } from '../../utils/index.js';
-import { confirmDelete, confirmAction } from '../../utils/alerts.js';
+import { confirmDelete, confirmAction, toast } from '../../utils/alerts.js';
 import ModalShell from '../ModalShell.jsx';
 
 // ============================================================================
@@ -88,6 +88,14 @@ function OrderReviewModal({ order, supplier, onUpdateOrder, onDeleteOrder, onRec
   };
 
   const save = async () => {
+    // Incomplete lines are left out below; never drop one that was already saved.
+    const broken = rows.findIndex((r) => (order.items || []).some((it) => it.id === r.id)
+      && (!(r.productName || '').trim() || !(Number(r._orderedQty) > 0)));
+    if (broken !== -1) {
+      setActiveIdx(broken);
+      toast.error('Is item ka naam aur quantity likhein');
+      return;
+    }
     const items = rows
       .filter((r) => (r.productName || '').trim() && Number(r._orderedQty) > 0)
       .map((r) => {

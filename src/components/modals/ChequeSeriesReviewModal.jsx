@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Edit2, Trash2, X, Check } from 'lucide-react';
 import { formatPKR } from '../../utils/index.js';
-import { confirmDelete, confirmAction } from '../../utils/alerts.js';
+import { confirmDelete, confirmAction, toast } from '../../utils/alerts.js';
 import ModalShell from '../ModalShell.jsx';
 
 // ============================================================================
@@ -73,6 +73,10 @@ function ChequeSeriesReviewModal({
   };
 
   const saveEdit = (chequeId) => {
+    if (!(Number(draft.amount) > 0) || !draft.date) {
+      toast.error('Cheque ki amount aur date zaroori hain');
+      return;
+    }
     const changes = {
       chequeNo: draft.chequeNo.trim(),
       amount: Number(draft.amount) || 0,

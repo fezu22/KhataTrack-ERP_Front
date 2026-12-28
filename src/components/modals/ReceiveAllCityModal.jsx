@@ -21,18 +21,25 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
   const [city, setCity]   = useState(cities[0] || '');
   const [date, setDate]   = useState(getTodayDate());
   const [note, setNote]   = useState('Bulk payment received');
-  const [rows, setRows]   = useState({}); // { partyId: { include, amount } }
+  // { partyId: { include, amount } }. amount null = full balance until the user
+  // types, so an untouched row follows payments saved on another device.
+  const [rows, setRows]   = useState({});
 
-  // Rebuild rows whenever the city changes.
+  // Only when the city changes. `customers` also changes when another device
+  // saves, and that must not reset what the user has typed. A customer who
+  // appears later has no row and so stays unselected.
   useEffect(() => {
     const next = {};
     customers
       .filter((c) => (c.city || 'Unspecified').trim() === city && Number(c.balance) > 0)
       .forEach((c) => {
-        next[c.id] = { include: true, amount: Number(c.balance) || 0 };
+        next[c.id] = { include: true, amount: null };
       });
     setRows(next);
-  }, [city, customers]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [city]);
+
+  const amountOf = (c) => rows[c.id]?.amount ?? Number(c.balance);
 
   const cityCustomers = customers
     .filter((c) => (c.city || 'Unspecified').trim() === city && Number(c.balance) > 0)
@@ -40,32 +47,38 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
 
   const totalSelected = cityCustomers.reduce((sum, c) => {
     const row = rows[c.id];
-    return row && row.include ? sum + (Number(row.amount) || 0) : sum;
+    return row && row.include ? sum + (Number(amountOf(c)) || 0) : sum;
   }, 0);
   const selectedCount = cityCustomers.filter((c) => rows[c.id]?.include).length;
 
   const toggleAll = (on) => {
     const next = { ...rows };
     cityCustomers.forEach((c) => {
-      next[c.id] = { include: on, amount: (next[c.id]?.amount ?? Number(c.balance)) || 0 };
+      next[c.id] = { include: on, amount: next[c.id]?.amount ?? null };
     });
     setRows(next);
   };
 
   const buildPayload = () =>
     cityCustomers
-      .filter((c) => rows[c.id]?.include && Number(rows[c.id]?.amount) > 0)
+      .filter((c) => rows[c.id]?.include && Number(amountOf(c)) > 0)
       .map((c) => ({
         partyId: c.id,
         partyName: c.name,
         phone: c.phone || '',
         address: c.address || '',
-        amount: Number(rows[c.id].amount) || 0,
+        amount: Number(amountOf(c)),
         date,
         note
       }));
 
   const handleSubmit = () => {
+    // Never leave out a ticked customer without saying so.
+    const blank = cityCustomers.filter((c) => rows[c.id]?.include && !(Number(amountOf(c)) > 0));
+    if (blank.length) {
+      onShowToast?.(`Amount likhein ya tick hatayein: ${blank.map((c) => c.name).join(', ')}`, 'error');
+      return;
+    }
     const payload = buildPayload();
     if (payload.length === 0) {
       onShowToast?.('Kisi customer ke liye amount select nahi kiya');
@@ -191,7 +204,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {cityCustomers.map((c) => {
-                    const row = rows[c.id] || { include: false, amount: 0 };
+                    const row = rows[c.id] || { include: false, amount: null };
                     return (
                       <tr key={c.id} className={row.include ? 'bg-emerald-50/40' : ''}>
                         <td className="px-2.5 py-2">
@@ -215,10 +228,10 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
                           <input
                             type="number"
                             min="0"
-                            value={row.amount}
+                            value={amountOf(c)}
                             onChange={(e) => setRows((r) => ({
                               ...r,
-                              [c.id]: { ...row, amount: Number(e.target.value) || 0 }
+                              [c.id]: { ...row, amount: e.target.value }
                             }))}
                             className="w-28 px-2 py-1 text-right text-xs border border-slate-200 rounded-md"
                           />

@@ -92,37 +92,42 @@ export default function App() {
     synced:  { label: 'Saved to server',            box: 'bg-emerald-50 border-emerald-200/70', icon: 'text-[#10B981]', text: 'text-emerald-600' },
     syncing: { label: 'Saving...',                  box: 'bg-sky-50 border-sky-200',            icon: 'text-sky-600',   text: 'text-sky-700' },
     offline: { label: 'Not saved yet - retrying',   box: 'bg-amber-50 border-amber-200',        icon: 'text-amber-600', text: 'text-amber-700' },
+    unstored: { label: 'NOT SAVED - do not close app', box: 'bg-red-50 border-red-200',           icon: 'text-red-600',   text: 'text-red-700' },
     expired: { label: 'Not saved - login again',    box: 'bg-red-50 border-red-200',            icon: 'text-red-600',   text: 'text-red-700' }
   }[cloudStatus];
 
-  // Convenience: clicking into any text / number / textarea input CLEARS its
-  // existing value automatically — owner doesn't have to delete the default
-  // or old value by hand. Uses the native React setter + input event so
-  // controlled components actually update state. Dates / checkboxes /
-  // selects are left alone.
+  // Convenience: clicking into a number field selects its value, so typing
+  // replaces it. Nothing is erased by the click itself.
   useEffect(() => {
-    const clearableTypes = ['text', 'number', 'email', 'tel', 'search', 'url', 'password'];
-    const inputProto    = window.HTMLInputElement?.prototype;
-    const textareaProto = window.HTMLTextAreaElement?.prototype;
-    const inputSetter    = inputProto    && Object.getOwnPropertyDescriptor(inputProto, 'value')?.set;
-    const textareaSetter = textareaProto && Object.getOwnPropertyDescriptor(textareaProto, 'value')?.set;
-
-    const handler = (e) => {
+    const isNumber = (el) => el?.tagName === 'INPUT' && el.type === 'number';
+    // A click places its own cursor after focus, so select again on that click.
+    // No timers: a late select would swallow digits already typed.
+    let justFocused = null;
+    const onFocus = (e) => {
       const el = e.target;
-      if (!el || el.readOnly || el.disabled) return;
-      if (el.dataset?.keep === '1') return; // escape hatch: data-keep="1" to opt out
-      if (el.tagName === 'INPUT' && clearableTypes.includes(el.type) && inputSetter) {
-        if (el.value === '') return;
-        inputSetter.call(el, '');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      } else if (el.tagName === 'TEXTAREA' && textareaSetter) {
-        if (el.value === '') return;
-        textareaSetter.call(el, '');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      justFocused = isNumber(el) && !el.readOnly ? el : null;
+      justFocused?.select();
     };
-    document.addEventListener('focusin', handler);
-    return () => document.removeEventListener('focusin', handler);
+    const onClick = (e) => {
+      if (e.target === justFocused) e.target.select();
+      justFocused = null;
+    };
+    const onKey = () => { justFocused = null; };
+    // Browsers change a focused number on mouse scroll; that would silently
+    // alter an amount.
+    const onWheel = () => { if (isNumber(document.activeElement)) document.activeElement.blur(); };
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('input', onKey);
+    document.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('input', onKey);
+      document.removeEventListener('wheel', onWheel, { capture: true });
+    };
   }, []);
 
   const {
@@ -808,7 +813,7 @@ export default function App() {
   // Bounced cheques are excluded from the series total.
   // Legacy per-cheque entries (sourceChequeId on an old cheque) are still handled.
   // ============================================================================
-  const buildSeriesLedgerEntry = (seriesCheques, seriesId, existingId) => {
+  const buildSeriesLedgerEntry = (seriesCheques, seriesId, existing) => {
     const active = seriesCheques.filter((c) => c.status !== 'Bounced');
     if (active.length === 0) return null;
     const total = active.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
@@ -840,7 +845,7 @@ export default function App() {
     }).join('\n');
     const header = `${label} - Series ${first.seriesName || ''} \u00b7 ${active.length} cheque${active.length > 1 ? 's' : ''}${bouncedSuffix}`;
     return {
-      id: existingId || uid('le'),
+      id: existing?.id || uid('le'),
       partyId: first.partyId,
       type: 'minus',
       amount: total,
@@ -849,7 +854,8 @@ export default function App() {
       dueDate: '',
       note: `${header}\n${breakdown}`,
       date: earliestDate,
-      createdAt: new Date().toISOString(),
+      // Editing must not change when the entry was made.
+      createdAt: existing?.createdAt || first.createdAt || new Date().toISOString(),
       sourceChequeSeriesId: seriesId
     };
   };
@@ -859,7 +865,7 @@ export default function App() {
     const oldLedger = prev.ledgerEntries.find((e) => e.sourceChequeSeriesId === seriesId);
     const oldAmount = oldLedger ? Number(oldLedger.amount) || 0 : 0;
     const oldPartyId = oldLedger?.partyId;
-    const newLedger = buildSeriesLedgerEntry(seriesCheques, seriesId, oldLedger?.id);
+    const newLedger = buildSeriesLedgerEntry(seriesCheques, seriesId, oldLedger);
     const newAmount = newLedger ? Number(newLedger.amount) || 0 : 0;
     const newPartyId = newLedger?.partyId;
     // Apply balance deltas: add-back old (reverse), subtract new.
@@ -870,10 +876,12 @@ export default function App() {
     if (newPartyId && newAmount) {
       balanceChanges[newPartyId] = (balanceChanges[newPartyId] || 0) - newAmount;
     }
-    const nextLedger = [
-      ...prev.ledgerEntries.filter((e) => e.sourceChequeSeriesId !== seriesId),
-      ...(newLedger ? [newLedger] : [])
-    ];
+    const nextLedger = oldLedger && newLedger
+      ? prev.ledgerEntries.map((e) => (e.id === oldLedger.id ? newLedger : e))
+      : [
+          ...prev.ledgerEntries.filter((e) => e.sourceChequeSeriesId !== seriesId),
+          ...(newLedger ? [newLedger] : [])
+        ];
     const nextParties = prev.parties.map((p) => balanceChanges[p.id]
       ? { ...p, balance: (Number(p.balance) || 0) + balanceChanges[p.id] }
       : p);
@@ -984,7 +992,7 @@ export default function App() {
           ? `Cheque paid to supplier - ${c.seriesName || c.chequeNo || 'Cheque'}`
           : `Cheque received from customer - ${c.seriesName || c.chequeNo || 'Cheque'}`,
         date: c.date || getTodayDate(),
-        createdAt: new Date().toISOString(),
+        createdAt: oldLedger?.createdAt || c.createdAt || new Date().toISOString(),
         sourceChequeId: c.id
       });
       const newLedger = makeLegacy(updatedCheque, oldLedger?.id);

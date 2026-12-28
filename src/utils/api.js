@@ -63,6 +63,10 @@ export const sync = {
   pull: (signal) => apiFetch('/api/sync', { signal }),
   push: (data, baseRev, signal) => apiFetch('/api/sync', { method: 'PUT', signal, body: { data, baseRev, clientRev: baseRev + 1 } })
 };
+export const backups = {
+  list: ()   => apiFetch('/api/backups'),
+  get:  (id) => apiFetch(`/api/backups/${id}`)
+};
 export const staff = {
   list:   ()                 => apiFetch('/api/staff'),
   create: (body)             => apiFetch('/api/staff',             { method: 'POST',   body }),

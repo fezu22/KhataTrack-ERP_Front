@@ -21,16 +21,6 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
   const titleCase = (s = '') =>
     s.replace(/(^|[\s\-/_.,;:'"(\[])([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
 
-  // Browser extensions (password managers, autofill) can dispatch a synthetic
-  // change event with an empty value to "prepare" the field before fill,
-  // which wipes what the user is editing. Ignore any synthetic event that
-  // would clear a field that currently has content.
-  const safeChange = (current, setter) => (e) => {
-    const next = e.target.value;
-    if (e.nativeEvent && e.nativeEvent.isTrusted === false && next === '' && current !== '') return;
-    setter(next);
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -67,7 +57,7 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
             autoComplete="off"
             name="party-name-nofill"
             value={name}
-            onChange={safeChange(name, setName)}
+            onChange={(e) => setName(e.target.value)}
             placeholder={isCustomer ? 'e.g., Al-Rehman Cloth House' : 'e.g., Sitara Textile Mills'}
             className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
           />
@@ -83,7 +73,7 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
               autoComplete="off"
               name="party-phone-nofill"
               value={phone}
-              onChange={safeChange(phone, setPhone)}
+              onChange={(e) => setPhone(e.target.value)}
               placeholder="0300-1234567"
               className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
@@ -97,7 +87,7 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
               autoComplete="off"
               name="party-city-nofill"
               value={city}
-              onChange={safeChange(city, setCity)}
+              onChange={(e) => setCity(e.target.value)}
               placeholder="e.g., Lahore, Faisalabad, Mingora"
               className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
@@ -113,7 +103,7 @@ function PartyFormModal({ type, editingParty, onSubmit, onClose }) {
             autoComplete="off"
             name="party-address-nofill"
             value={address}
-            onChange={safeChange(address, setAddress)}
+            onChange={(e) => setAddress(e.target.value)}
             placeholder="e.g., Shop #14, Azam Cloth Market"
             className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
           />

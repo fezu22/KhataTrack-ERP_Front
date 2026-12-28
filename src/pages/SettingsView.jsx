@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Trash2, Users, UserPlus, KeyRound, AlertCircle, ShieldCheck } from 'lucide-react'; // Trash2 used by staff rows
-import { staff as staffApi } from '../utils/api.js';
+import { staff as staffApi, backups as backupsApi } from '../utils/api.js';
 import { confirmDelete } from '../utils/alerts.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 
@@ -50,7 +50,10 @@ function SettingsView({ whatsappSettings, onUpdateSettings, onShowToast }) {
 
       {/* Staff access (owner only) */}
       {isOwner ? (
-        <StaffSection onShowToast={onShowToast} />
+        <>
+          <BackupSection onShowToast={onShowToast} />
+          <StaffSection onShowToast={onShowToast} />
+        </>
       ) : (
         <section className="bg-white rounded-xl border border-[#E2E8F0] p-4 flex items-start gap-2 text-[12px] text-slate-500">
           <ShieldCheck className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
@@ -59,6 +62,66 @@ function SettingsView({ whatsappSettings, onUpdateSettings, onShowToast }) {
       )}
 
     </div>
+  );
+}
+
+const BACKUP_LABEL = { day: 'Roz ki copy', hour: 'Ghante ki copy', delete: 'Delete se pehle', restore: 'Restore se pehle' };
+const backupTime = (iso) => new Date(iso).toLocaleString('en-GB', {
+  timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
+});
+
+function BackupSection({ onShowToast }) {
+  const [list, setList]   = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy]   = useState('');
+  const [all, setAll]     = useState(false);
+
+  useEffect(() => {
+    backupsApi.list().then((r) => setList(r.backups)).catch((err) => setError(err.message || 'Could not load backups'));
+  }, []);
+
+  const download = async (b) => {
+    setBusy(b.id);
+    try {
+      const { data } = await backupsApi.get(b.id);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `khatatrack-backup-${b.kind}-${b.slot}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      onShowToast?.(err.message || 'Download failed', 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <section className="bg-white rounded-xl border border-[#E2E8F0] p-4 space-y-2">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">Automatic Backup</h3>
+      <p className="text-[11px] text-slate-500">Server khud copy rakhta hai: roz, har ghante, aur kuch delete hone se pehle.</p>
+      {error && <p className="text-[11px] text-red-600">{error}</p>}
+      {!error && !list && <p className="text-[11px] text-slate-400">Loading…</p>}
+      {list?.length === 0 && <p className="text-[11px] text-slate-400">Agli entry save hote hi pehla backup banega.</p>}
+      <ul className="divide-y divide-slate-100">
+        {(all ? list : list?.slice(0, 5))?.map((b) => (
+          <li key={b.id} className="flex items-center justify-between gap-2 py-2 text-xs">
+            <span className="min-w-0">
+              <span className="block font-semibold text-slate-800">{backupTime(b.savedAt || b.createdAt)}</span>
+              <span className="block text-[11px] text-slate-500">{BACKUP_LABEL[b.kind]} · {b.entries} entries · {b.parties} parties</span>
+            </span>
+            <button type="button" disabled={busy === b.id} onClick={() => download(b)}
+              className="shrink-0 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#E2E8F0] text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              Download
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!all && list?.length > 5 && (
+        <button type="button" onClick={() => setAll(true)} className="text-[11px] font-semibold text-[#0F766E]">Sab dikhayein ({list.length})</button>
+      )}
+    </section>
   );
 }
 
