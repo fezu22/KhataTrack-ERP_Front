@@ -21,8 +21,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
   const [city, setCity]   = useState(cities[0] || '');
   const [date, setDate]   = useState(getTodayDate());
   const [note, setNote]   = useState('Bulk payment received');
-  const [method, setMethod] = useState('Cash');
-  // { partyId: { include, amount } }. amount null = full balance until the user
+  // { partyId: { include, amount, method } }. amount null = full balance until the user
   // types, so an untouched row follows payments saved on another device.
   const [rows, setRows]   = useState({});
 
@@ -34,13 +33,14 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
     customers
       .filter((c) => (c.city || 'Unspecified').trim() === city && Number(c.balance) > 0)
       .forEach((c) => {
-        next[c.id] = { include: true, amount: null };
+        next[c.id] = { include: true, amount: null, method: 'Cash' };
       });
     setRows(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [city]);
 
   const amountOf = (c) => rows[c.id]?.amount ?? Number(c.balance);
+  const methodOf = (c) => rows[c.id]?.method || 'Cash';
 
   const cityCustomers = customers
     .filter((c) => (c.city || 'Unspecified').trim() === city && Number(c.balance) > 0)
@@ -50,12 +50,14 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
     const row = rows[c.id];
     return row && row.include ? sum + (Number(amountOf(c)) || 0) : sum;
   }, 0);
+  const totalOf = (method) => cityCustomers.reduce((sum, c) => (
+    rows[c.id]?.include && methodOf(c) === method ? sum + (Number(amountOf(c)) || 0) : sum), 0);
   const selectedCount = cityCustomers.filter((c) => rows[c.id]?.include).length;
 
   const toggleAll = (on) => {
     const next = { ...rows };
     cityCustomers.forEach((c) => {
-      next[c.id] = { include: on, amount: next[c.id]?.amount ?? null };
+      next[c.id] = { include: on, amount: next[c.id]?.amount ?? null, method: methodOf(c) };
     });
     setRows(next);
   };
@@ -69,6 +71,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
         phone: c.phone || '',
         address: c.address || '',
         amount: Number(amountOf(c)),
+        method: methodOf(c),
         date,
         note
       }));
@@ -85,7 +88,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       onShowToast?.('Kisi customer ke liye amount select nahi kiya');
       return;
     }
-    onSubmit({ city, date, note, method, entries: payload });
+    onSubmit({ city, date, note, entries: payload });
   };
 
   const handlePrint = () => {
@@ -104,6 +107,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
             <div style="font-size:10px;color:#64748b">${escape(p.phone || '—')}</div>
             <div style="font-size:10px;color:#64748b">${escape(p.address || '')}</div>
           </td>
+          <td style="padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top">${p.method}</td>
           <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;vertical-align:top">Rs. ${Number(p.amount).toLocaleString('en-PK')}</td>
           <td style="padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top">&nbsp;</td>
         </tr>`
@@ -119,17 +123,19 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       .total{margin-top:12px;text-align:right;font-weight:700;font-size:14px}
       </style></head><body>
       <h1>${escape(shopName || 'Iftikhar Textile')}</h1>
-      <div class="meta">City: <b>${escape(city)}</b> &middot; Date: ${escape(date)} &middot; Received in: <b>${method}</b> &middot; ${payload.length} customers</div>
+      <div class="meta">City: <b>${escape(city)}</b> &middot; Date: ${escape(date)} &middot; ${payload.length} customers</div>
       <table>
         <thead><tr>
           <th>#</th>
           <th>Customer / Contact / Address</th>
+          <th>Cash / Bank</th>
           <th style="text-align:right">Amount</th>
           <th style="width:130px">Received</th>
         </tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <div class="total">Total: Rs. ${total.toLocaleString('en-PK')}</div>
+      <div class="total" style="font-weight:400;font-size:12px">Cash: Rs. ${totalOf('Cash').toLocaleString('en-PK')} &middot; Bank: Rs. ${totalOf('Bank').toLocaleString('en-PK')}</div>
+      <div class="total" style="margin-top:4px">Total: Rs. ${total.toLocaleString('en-PK')}</div>
       <p style="margin-top:28px;font-size:11px;color:#64748b">Received By: __________________________</p>
       <script>window.onload=()=>setTimeout(()=>window.print(),120)</script>
       </body></html>`;
@@ -146,7 +152,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       onClose={onClose}
     >
       <div className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <label className="text-[11px] font-semibold text-slate-600">
             City
             <select
@@ -167,22 +173,6 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
               className="mt-1 w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
             />
           </label>
-          <div className="text-[11px] font-semibold text-slate-600">
-            Receive in
-            <div role="group" aria-label="Receive in" className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 p-1">
-              {['Cash', 'Bank'].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={method === m}
-                  onClick={() => setMethod(m)}
-                  className={`rounded-md py-1.5 text-xs font-semibold ${method === m ? 'bg-[#0F766E] text-white' : 'text-slate-600 hover:bg-slate-50'}`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
           <label className="text-[11px] font-semibold text-slate-600">
             Note
             <input
@@ -209,7 +199,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 overflow-hidden max-h-80 overflow-y-auto">
+            <div className="rounded-xl border border-slate-200 max-h-80 overflow-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-500 sticky top-0">
                   <tr>
@@ -241,17 +231,35 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
                         <td className="px-2.5 py-2 text-right font-bold text-[#10B981] tabular-nums">
                           {formatPKR(c.balance)}
                         </td>
-                        <td className="px-2.5 py-2 text-right">
-                          <input
-                            type="number"
-                            min="0"
-                            value={amountOf(c)}
-                            onChange={(e) => setRows((r) => ({
-                              ...r,
-                              [c.id]: { ...row, amount: e.target.value }
-                            }))}
-                            className="w-28 px-2 py-1 text-right text-xs border border-slate-200 rounded-md"
-                          />
+                        <td className="px-2.5 py-2">
+                          <div className="flex flex-col-reverse items-end gap-1.5 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+                            <div role="group" aria-label={`${c.name}: cash ya bank`} className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                              {['Cash', 'Bank'].map((m) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  aria-pressed={methodOf(c) === m}
+                                  onClick={() => setRows((r) => ({ ...r, [c.id]: { ...row, method: m } }))}
+                                  className={`rounded px-2 py-1 text-[11px] font-semibold ${
+                                    methodOf(c) !== m ? 'text-slate-500 hover:bg-slate-50'
+                                      : m === 'Cash' ? 'bg-[#0F766E] text-white' : 'bg-sky-700 text-white'
+                                  }`}
+                                >
+                                  {m}
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="number"
+                              min="0"
+                              value={amountOf(c)}
+                              onChange={(e) => setRows((r) => ({
+                                ...r,
+                                [c.id]: { ...row, amount: e.target.value }
+                              }))}
+                              className="w-28 px-2 py-1 text-right text-xs border border-slate-200 rounded-md"
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -260,6 +268,9 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
                 <tfoot className="bg-teal-50/60 border-t-2 border-teal-200">
                   <tr>
                     <td colSpan={3} className="px-2.5 py-2 text-right font-bold text-slate-700 text-xs">
+                      <span className="block sm:inline sm:mr-3 font-semibold text-slate-500">
+                        Cash {formatPKR(totalOf('Cash'))} · Bank {formatPKR(totalOf('Bank'))}
+                      </span>
                       TOTAL ({selectedCount})
                     </td>
                     <td className="px-2.5 py-2 text-right font-extrabold text-[#0F766E] tabular-nums">

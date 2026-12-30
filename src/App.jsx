@@ -763,7 +763,7 @@ export default function App() {
   // ============================================================================
   // RECEIVE-ALL (per city) — adds one minus ledger entry per included customer.
   // ============================================================================
-  const handleReceiveAllCity = ({ city, date, note, method, entries }) => {
+  const handleReceiveAllCity = ({ city, date, note, entries }) => {
     if (!entries || entries.length === 0) return;
     const stamp = new Date().toISOString();
     setData((prev) => {
@@ -777,13 +777,18 @@ export default function App() {
         parchiNo: `BULK-${city.slice(0, 3).toUpperCase()}-${date.replace(/-/g, '').slice(2)}`,
         dueDate: '',
         // In the note, so it also shows in the khata and on statements.
-        note: `${method} - ${note.trim() || `Bulk receive from ${city}`}`,
-        paymentMethod: method,
+        note: `${e.method} - ${note.trim() || `Bulk receive from ${city}`}`,
+        paymentMethod: e.method,
         date: date || getTodayDate(),
         createdAt: stamp,
         bulkCollectionCity: city
       }));
       const totalAmt = entries.reduce((s, e) => s + Number(e.amount || 0), 0);
+      const split = ['Cash', 'Bank']
+        .map((m) => [m, entries.filter((e) => e.method === m).reduce((s, e) => s + Number(e.amount || 0), 0)])
+        .filter(([, amount]) => amount > 0)
+        .map(([m, amount]) => `${m} ${formatPKR(amount)}`)
+        .join(', ');
       return {
         ...prev,
         parties: prev.parties.map((p) => byId.has(p.id)
@@ -795,7 +800,7 @@ export default function App() {
             id: uid('act'),
             createdAt: new Date().toISOString(),
             type: 'khata',
-            title: `Bulk receive (${method}) from ${city} — ${entries.length} customers (${formatPKR(totalAmt)})`,
+            title: `Bulk receive from ${city} — ${entries.length} customers (${split})`,
             amount: -totalAmt,
             date: date || getTodayDate()
           },
@@ -805,7 +810,7 @@ export default function App() {
     });
     setReceiveAllModal({ open: false });
     const total = entries.reduce((s, e) => s + Number(e.amount || 0), 0);
-    showToast(`Received ${formatPKR(total)} (${method}) from ${entries.length} customers in ${city}`);
+    showToast(`Received ${formatPKR(total)} from ${entries.length} customers in ${city}`);
   };
 
   // ============================================================================
