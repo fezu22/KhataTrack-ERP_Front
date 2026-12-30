@@ -763,7 +763,7 @@ export default function App() {
   // ============================================================================
   // RECEIVE-ALL (per city) — adds one minus ledger entry per included customer.
   // ============================================================================
-  const handleReceiveAllCity = ({ city, date, note, entries }) => {
+  const handleReceiveAllCity = ({ city, date, note, method, entries }) => {
     if (!entries || entries.length === 0) return;
     const stamp = new Date().toISOString();
     setData((prev) => {
@@ -776,7 +776,9 @@ export default function App() {
         category: 'Payment Received',
         parchiNo: `BULK-${city.slice(0, 3).toUpperCase()}-${date.replace(/-/g, '').slice(2)}`,
         dueDate: '',
-        note: note || `Bulk receive from ${city}`,
+        // In the note, so it also shows in the khata and on statements.
+        note: `${method} - ${note.trim() || `Bulk receive from ${city}`}`,
+        paymentMethod: method,
         date: date || getTodayDate(),
         createdAt: stamp,
         bulkCollectionCity: city
@@ -793,7 +795,7 @@ export default function App() {
             id: uid('act'),
             createdAt: new Date().toISOString(),
             type: 'khata',
-            title: `Bulk receive from ${city} — ${entries.length} customers (${formatPKR(totalAmt)})`,
+            title: `Bulk receive (${method}) from ${city} — ${entries.length} customers (${formatPKR(totalAmt)})`,
             amount: -totalAmt,
             date: date || getTodayDate()
           },
@@ -803,7 +805,7 @@ export default function App() {
     });
     setReceiveAllModal({ open: false });
     const total = entries.reduce((s, e) => s + Number(e.amount || 0), 0);
-    showToast(`Received ${formatPKR(total)} from ${entries.length} customers in ${city}`);
+    showToast(`Received ${formatPKR(total)} (${method}) from ${entries.length} customers in ${city}`);
   };
 
   // ============================================================================

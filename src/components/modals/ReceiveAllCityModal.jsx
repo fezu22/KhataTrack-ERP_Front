@@ -21,6 +21,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
   const [city, setCity]   = useState(cities[0] || '');
   const [date, setDate]   = useState(getTodayDate());
   const [note, setNote]   = useState('Bulk payment received');
+  const [method, setMethod] = useState('Cash');
   // { partyId: { include, amount } }. amount null = full balance until the user
   // types, so an untouched row follows payments saved on another device.
   const [rows, setRows]   = useState({});
@@ -84,7 +85,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       onShowToast?.('Kisi customer ke liye amount select nahi kiya');
       return;
     }
-    onSubmit({ city, date, note, entries: payload });
+    onSubmit({ city, date, note, method, entries: payload });
   };
 
   const handlePrint = () => {
@@ -118,7 +119,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       .total{margin-top:12px;text-align:right;font-weight:700;font-size:14px}
       </style></head><body>
       <h1>${escape(shopName || 'Iftikhar Textile')}</h1>
-      <div class="meta">City: <b>${escape(city)}</b> &middot; Date: ${escape(date)} &middot; ${payload.length} customers</div>
+      <div class="meta">City: <b>${escape(city)}</b> &middot; Date: ${escape(date)} &middot; Received in: <b>${method}</b> &middot; ${payload.length} customers</div>
       <table>
         <thead><tr>
           <th>#</th>
@@ -145,7 +146,7 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
       onClose={onClose}
     >
       <div className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label className="text-[11px] font-semibold text-slate-600">
             City
             <select
@@ -166,6 +167,22 @@ function ReceiveAllCityModal({ customers, onSubmit, onClose, onShowToast, shopNa
               className="mt-1 w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
             />
           </label>
+          <div className="text-[11px] font-semibold text-slate-600">
+            Receive in
+            <div role="group" aria-label="Receive in" className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 p-1">
+              {['Cash', 'Bank'].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={method === m}
+                  onClick={() => setMethod(m)}
+                  className={`rounded-md py-1.5 text-xs font-semibold ${method === m ? 'bg-[#0F766E] text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
           <label className="text-[11px] font-semibold text-slate-600">
             Note
             <input
