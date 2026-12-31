@@ -169,8 +169,8 @@ export function useCloudSync(data, setData, prepare) {
       if (stopped || busy || adopting || !loaded || document.hidden || isDirty()) return;
       busy = true;
       try {
-        const res = await send((signal) => sync.pull(signal));
-        if (!stopped && (res.clientRev || 0) !== rev) adopt(res.data, res.clientRev || 0);
+        const res = await send((signal) => sync.pullIfNewer(rev, signal));
+        if (!stopped && !res.unchanged && (res.clientRev || 0) !== rev) adopt(res.data, res.clientRev || 0);
       } catch { /* the next save or refresh reports it */ }
       finally {
         busy = false;

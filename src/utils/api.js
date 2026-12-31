@@ -61,6 +61,8 @@ export const auth = {
 };
 export const sync = {
   pull: (signal) => apiFetch('/api/sync', { signal }),
+  // Without `data` when the server still has revision `rev`.
+  pullIfNewer: (rev, signal) => apiFetch(`/api/sync?rev=${rev}`, { signal }),
   push: (data, baseRev, signal) => apiFetch('/api/sync', { method: 'PUT', signal, body: { data, baseRev, clientRev: baseRev + 1 } })
 };
 export const backups = {
